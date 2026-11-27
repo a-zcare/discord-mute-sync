@@ -16,7 +16,7 @@ const settings = definePluginSettings({
 function dashboardUrl(): URL | undefined {
     try {
         const url = new URL(settings.store.dashboard);
-        if (url.protocol === "https:" && !url.username && !url.password) return url;
+        if (url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search) return url;
     } catch {
         return undefined;
     }
@@ -30,7 +30,8 @@ export default definePlugin({
     contextMenus: {
         "user-context": (children, { user }: { user?: User }) => {
             const url = dashboardUrl();
-            if (!user || user.id === UserStore.getCurrentUser()?.id) return;
+            const account = UserStore.getCurrentUser();
+            if (!account || !user || user.id === account.id) return;
 
             children.push(
                 <Menu.MenuItem
@@ -39,8 +40,8 @@ export default definePlugin({
                     disabled={!url}
                     action={() => {
                         if (!url) return;
-                        url.hash = new URLSearchParams({ target: user.id }).toString();
-                        window.open(url.href, "_blank", "noopener,noreferrer");
+                        url.hash = new URLSearchParams({ target: user.id, account: account.id }).toString();
+                        void VencordNative.native.openExternal(url.href);
                     }}
                 />
             );

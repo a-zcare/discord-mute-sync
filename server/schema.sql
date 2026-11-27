@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, password_hash TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), revoked INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS group_members (group_id TEXT REFERENCES groups(id), user_id TEXT REFERENCES users(id), role TEXT NOT NULL, PRIMARY KEY(group_id,user_id));
+CREATE TABLE IF NOT EXISTS invitations (hash TEXT PRIMARY KEY, group_id TEXT NOT NULL REFERENCES groups(id), expires INTEGER NOT NULL, role TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id), expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS mute_sources (group_id TEXT REFERENCES groups(id), target TEXT, actor TEXT REFERENCES users(id), created INTEGER NOT NULL, PRIMARY KEY(group_id,target,actor));
+CREATE TABLE IF NOT EXISTS mute_events (revision INTEGER PRIMARY KEY, group_id TEXT NOT NULL REFERENCES groups(id), target TEXT NOT NULL, actor TEXT NOT NULL REFERENCES users(id), active INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS mute_events_group_revision ON mute_events(group_id,revision);
+CREATE TABLE IF NOT EXISTS device_sync_states (group_id TEXT REFERENCES groups(id), device_id TEXT REFERENCES devices(id), revision INTEGER NOT NULL, PRIMARY KEY(group_id,device_id));
+CREATE TABLE IF NOT EXISTS personal_exceptions (group_id TEXT REFERENCES groups(id), user_id TEXT REFERENCES users(id), target TEXT, PRIMARY KEY(group_id,user_id,target));
+CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, group_id TEXT REFERENCES groups(id), actor TEXT REFERENCES users(id), action TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS group_device_denials (group_id TEXT REFERENCES groups(id), device_id TEXT REFERENCES devices(id), PRIMARY KEY(group_id,device_id));
