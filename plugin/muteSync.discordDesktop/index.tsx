@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { MessageDecorationProps } from "@api/MessageDecorations";
-import { useSyncExternalStore } from "react";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import type { User } from "@vencord/discord-types";
-import { MediaEngineStore, Menu, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
+import { MediaEngineStore, Menu, React, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
 import { ConnectionPanel } from "./connection";
 import { muteState, refreshVoice, startSession, stopSession, subscribe, toggleMute } from "./session";
@@ -165,7 +164,7 @@ function initiators(target: string) {
 
 function GroupMuteBadge({ message }: MessageDecorationProps) {
     const read = () => initiators(message.author.id);
-    const label = useSyncExternalStore(subscribe, read);
+    const label = React.useSyncExternalStore(subscribe, read);
     return label ? <span title={label} aria-label={label}>🔇</span> : null;
 }
 

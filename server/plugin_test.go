@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,7 +54,13 @@ func TestPluginWebSocket(t *testing.T) {
 		}
 	}
 	a := &app{db: db, streams: make(map[string]map[chan struct{}]struct{})}
-	srv := httptest.NewTLSServer(a.routes())
+	var requests sync.WaitGroup
+	handler := a.routes()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		defer requests.Done()
+		handler.ServeHTTP(w, r)
+	}))
 	defer srv.Close()
 	a.origin = srv.URL
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -183,6 +190,7 @@ func TestPluginWebSocket(t *testing.T) {
 	}
 	second.CloseNow()
 	srv.Close()
+	requests.Wait()
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}

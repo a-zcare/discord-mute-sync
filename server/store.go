@@ -46,7 +46,7 @@ func openDB(path string) (*sql.DB, error) {
 	}
 	db.SetMaxOpenConns(1)
 	fail := func(err error) (*sql.DB, error) { db.Close(); return nil, err }
-	for _, pragma := range []string{"PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=ON", "PRAGMA busy_timeout=5000"} {
+	for _, pragma := range []string{"PRAGMA busy_timeout=5000", "PRAGMA journal_mode=WAL", "PRAGMA foreign_keys=ON"} {
 		if _, err := db.Exec(pragma); err != nil {
 			return fail(err)
 		}
