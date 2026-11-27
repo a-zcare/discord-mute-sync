@@ -50,3 +50,5 @@ For an existing custom checkout, copy only the Mute Sync directory and preserve 
 ## Connect a friend
 
 Open the dashboard and sign in via Discord OAuth2 using the same account as Discord Desktop. Under **Join a private group**, enter the group ID, the one-time invitation and the group password. Select the group. In Discord, right-click a user and choose **Mute Sync**. The dashboard opens with the selected ID. Save your entry, use Discord's voice controls to apply a personal mute, and confirm manually in the dashboard if appropriate.
+
+For the opt-in observer and runtime test matrix, see [the local mute pilot](docs/LOCAL-MUTE-PILOT.md).
