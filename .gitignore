@@ -15,3 +15,5 @@ data/
 /target/
 /build/
 /dist/
+
+/installer/setup/payload.zip

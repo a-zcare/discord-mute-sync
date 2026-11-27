@@ -11,3 +11,6 @@ An active group mute has one or more sources. Personal exceptions are scoped to 
 SQLite uses WAL. The schema is versioned with `PRAGMA user_version`. The application uses one SQLite connection for short operations. The Caddy reverse proxy terminates TLS and forwards WebSocket upgrades. The application serves static HTML, CSS, and JavaScript without a frontend runtime dependency.
 
 See [Vencord compatibility](docs/VENCORD.md) for the local mute mechanism and licensing.
+
+
+Alpha also supports a direct plugin WebSocket. An authenticated dashboard session issues an eight-hour, group-scoped pairing code. The database stores its hash. The plugin sends the code as the first WSS frame and checks account continuity locally. The server verifies the code, account, linked browser session and current membership. It persists mutations before acknowledgements and broadcasts. Incoming events affect the shared list. Audio diagnostics are separate, opt-in operations on the chosen active connection.

@@ -130,6 +130,8 @@ function selectGroup() {
     revision = 0;
     entries.clear();
     versions.clear();
+    byId("pair-code").value = "";
+    byId("copy-code").disabled = true;
     exceptions = new Set();
     byId("members").replaceChildren();
     history.length = 0;
@@ -239,3 +241,25 @@ byId("logout").onclick = async () => {
     }
 };
 load();
+
+byId("pair").onclick = async () => {
+    const current = generation;
+    try {
+        const result = await request(groupPath() + "/plugin-code", {});
+        if (current !== generation) return;
+        byId("pair-code").value = result.code;
+        byId("copy-code").disabled = false;
+        status.textContent = "Desktop pairing code created. It expires in 8 hours.";
+    } catch (error) {
+        status.textContent = error.message;
+    }
+};
+byId("copy-code").onclick = async () => {
+    try {
+        await navigator.clipboard.writeText(byId("pair-code").value);
+        status.textContent = "Code copied. Paste it into Mute Sync settings.";
+    } catch {
+        byId("pair-code").type = "text";
+        byId("pair-code").select();
+    }
+};

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/a-zcare/discord-mute-sync/web"
@@ -25,14 +26,15 @@ import (
 )
 
 type app struct {
-	db        *sql.DB
-	origin    string
-	oauth     oauth2.Config
-	mu        sync.Mutex
-	streams   map[string]map[chan struct{}]struct{}
-	joinSlots chan struct{}
-	joinRate  *rate.Limiter
-	loginRate *rate.Limiter
+	db               *sql.DB
+	origin           string
+	oauth            oauth2.Config
+	mu               sync.Mutex
+	streams          map[string]map[chan struct{}]struct{}
+	joinSlots        chan struct{}
+	joinRate         *rate.Limiter
+	loginRate        *rate.Limiter
+	pluginHandshakes atomic.Int32
 }
 
 type identity struct{ user, device string }
@@ -135,6 +137,8 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/group/{group}/confirm", a.confirm)
 	mux.HandleFunc("POST /api/group/{group}/revoke", a.revoke)
 	mux.HandleFunc("GET /api/group/{group}/stream", a.stream)
+	mux.HandleFunc("GET /api/group/{group}/plugin-stream", a.pluginStream)
+	mux.HandleFunc("POST /api/group/{group}/plugin-code", a.pluginCode)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -513,21 +517,8 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer c.CloseNow()
 	ctx := c.CloseRead(r.Context())
-	wakeup := make(chan struct{}, 1)
-	a.mu.Lock()
-	if a.streams[group] == nil {
-		a.streams[group] = make(map[chan struct{}]struct{})
-	}
-	a.streams[group][wakeup] = struct{}{}
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		delete(a.streams[group], wakeup)
-		if len(a.streams[group]) == 0 {
-			delete(a.streams, group)
-		}
-		a.mu.Unlock()
-	}()
+	wakeup, unsubscribe := a.subscribe(group)
+	defer unsubscribe()
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -561,5 +552,23 @@ func (a *app) stream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+}
+
+func (a *app) subscribe(group string) (<-chan struct{}, func()) {
+	wakeup := make(chan struct{}, 1)
+	a.mu.Lock()
+	if a.streams[group] == nil {
+		a.streams[group] = make(map[chan struct{}]struct{})
+	}
+	a.streams[group][wakeup] = struct{}{}
+	a.mu.Unlock()
+	return wakeup, func() {
+		a.mu.Lock()
+		delete(a.streams[group], wakeup)
+		if len(a.streams[group]) == 0 {
+			delete(a.streams, group)
+		}
+		a.mu.Unlock()
 	}
 }

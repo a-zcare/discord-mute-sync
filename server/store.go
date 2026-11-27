@@ -21,6 +21,9 @@ import (
 //go:embed schema.sql
 var schema string
 
+//go:embed schema-v2.sql
+var schemaV2 string
+
 var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
 var groupPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var noAccess = errors.New("access denied")
@@ -50,16 +53,16 @@ func openDB(path string) (*sql.DB, error) {
 	}
 	var version int
 	err = tx.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil {
-		switch version {
-		case 0:
-			_, err = tx.Exec(schema)
-			if err == nil {
-				_, err = tx.Exec("PRAGMA user_version=1")
-			}
-		case 1:
-		default:
-			err = errors.New("unsupported database version")
+	if err == nil && version > 2 {
+		err = errors.New("unsupported database version")
+	}
+	if err == nil && version == 0 {
+		_, err = tx.Exec(schema)
+	}
+	if err == nil && version < 2 {
+		_, err = tx.Exec(schemaV2)
+		if err == nil {
+			_, err = tx.Exec("PRAGMA user_version=2")
 		}
 	}
 	if err != nil {

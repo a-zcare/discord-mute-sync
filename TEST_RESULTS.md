@@ -11,3 +11,8 @@
 | Additional performance | Plugin overhead, active server resource usage, 24-hour traffic, delivery latency and leak tests are unmeasured. |
 
 Reproduce the software tests with `make test`. The WebSocket tests exercise the actual Go server with controlled test identities. They do not exercise Discord or its voice engine.
+
+
+## v0.1.0-alpha.1
+
+The direct WSS protocol passed its integration test with two synthetic accounts. The test covers old schema migration, scoped pairing, wrong-account and wrong-origin rejection, a confirmed durable mutation, peer delivery and invalidation of a replaced code. Setup directory-swap tests cover failure rollback, backup, restore and settings preservation. The audio probe requires an installed test client and a consenting voice participant.

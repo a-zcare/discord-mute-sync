@@ -3,13 +3,24 @@
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import type { User } from "@vencord/discord-types";
-import { MediaEngineStore, Menu, showToast, UserStore } from "@webpack/common";
+import { MediaEngineStore, Menu, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
+
+import { ConnectionPanel, disconnect, sendMute, syncStatus } from "./connection";
 
 const settings = definePluginSettings({
+    connection: {
+        type: OptionType.COMPONENT,
+        component: () => <ConnectionPanel url={dashboardUrl} />,
+    },
     inspectLocalMute: {
         type: OptionType.BOOLEAN,
         default: false,
         description: "Test local mute for 60 seconds / Проверять личный мут в течение 60 секунд",
+    },
+    testEngineWrite: {
+        type: OptionType.BOOLEAN,
+        default: false,
+        description: "When inspecting, test a 5-second local engine mute / При диагностике проверять 5-секундный мут",
     },
     dashboard: {
         type: OptionType.STRING,
@@ -83,18 +94,75 @@ function inspectLocalMute(userId: string, accountId: string) {
     update();
 }
 
+let restoreEngine: (() => void) | undefined;
+
+function testEngineMute(userId: string, accountId: string) {
+    restoreEngine?.();
+    const fail = (text: string) => showToast({ text: "Mute Sync: " + text, variant: "critical" });
+    try {
+        const channel = SelectedChannelStore.getVoiceChannelId();
+        if (!channel || VoiceStateStore.getVoiceStateForUser(userId)?.channelId !== channel) {
+            fail("Join the same test voice channel / Войдите в общий тестовый голосовой канал");
+            return;
+        }
+        const store = MediaEngineStore;
+        const engine = store.getMediaEngine();
+        const candidates: Parameters<Parameters<typeof engine.eachConnection>[0]>[0][] = [];
+        engine.eachConnection(conn => candidates.push(conn), "default");
+        const [conn] = candidates;
+        if (candidates.length !== 1 || typeof conn.setLocalMute !== "function" ||
+            typeof conn.getLocalMute !== "function" || conn.getLocalMute(userId) ||
+            store.isLocalMute(userId, "default")) {
+            fail("Requires one active connection and an unmuted user / Нужны одно соединение и пользователь без мута");
+            return;
+        }
+        const timer = setTimeout(() => restoreEngine?.(), 5000);
+        restoreEngine = () => {
+            clearTimeout(timer);
+            restoreEngine = undefined;
+            try {
+                if (UserStore.getCurrentUser()?.id !== accountId || SelectedChannelStore.getVoiceChannelId() !== channel) return;
+                if (store.isLocalMute(userId, "default")) {
+                    fail("Store changed; check Discord's own mute toggle / Проверьте штатный переключатель мута");
+                    return;
+                }
+                if (conn.getLocalMute(userId)) conn.setLocalMute(userId, false);
+                if (conn.getLocalMute(userId)) fail("The engine still reports muted / Движок всё ещё сообщает о мюте");
+            } catch {
+                fail("Mute reset failed / Не удалось восстановить звук");
+            }
+        };
+        conn.setLocalMute(userId, true);
+        if (conn.getLocalMute(userId)) {
+            showToast({ text: "Mute Sync: Applied in engine / Применено в движке. Check audio / Проверьте звук." });
+        } else {
+            fail("Engine has not confirmed mute / Движок не подтвердил мут");
+        }
+    } catch {
+        restoreEngine?.();
+        fail("Engine test failed / Ошибка проверки движка");
+    }
+}
+
 export default definePlugin({
     name: "MuteSync",
     description: "Open the private mute group for a selected user / Открыть групповую запись мута",
     authors: [{ name: "a-zcare", id: 0n }],
     settings,
-    stop: () => stopInspection?.(),
+    stop: () => { restoreEngine?.(); stopInspection?.(); disconnect(); },
     contextMenus: {
         "user-context": (children, { user }: { user?: User }) => {
             const url = dashboardUrl();
             const inspecting = settings.store.inspectLocalMute;
             const account = UserStore.getCurrentUser();
             if (!account || !user || user.id === account.id) return;
+
+            const sync = inspecting ? undefined : syncStatus(user.id, account.id);
+            if (sync) {
+                children.push(<Menu.MenuCheckboxItem id="mute-sync" label="Mute Sync" checked={sync.active}
+                    disabled={sync.pending} action={() => sendMute(user.id, account.id)} />);
+                return;
+            }
 
             children.push(
                 <Menu.MenuItem
@@ -104,6 +172,7 @@ export default definePlugin({
                     action={() => {
                         if (inspecting) {
                             inspectLocalMute(user.id, account.id);
+                            if (settings.store.testEngineWrite) testEngineMute(user.id, account.id);
                             return;
                         }
                         if (!url) return;
