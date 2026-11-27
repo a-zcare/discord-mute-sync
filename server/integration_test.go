@@ -120,6 +120,14 @@ func TestGroupSync(t *testing.T) {
 	}
 	post(actors[1], base+"/ack", map[string]int64{"revision": third.Revision}, 204)
 	post(actors[1], base+"/exception", map[string]any{"target": target, "active": true}, 204)
+	post(actors[2], base+"/confirm", map[string]any{"target": target, "revision": third.Revision}, 200)
+	if err := db.QueryRow("SELECT count(*) FROM manual_confirmations WHERE target=?", target).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one confirmation: %d %v", count, err)
+	}
+	mustExec(db, "UPDATE users SET name='renamed' WHERE id=?", actors[1])
+	if err := db.QueryRow("SELECT count(*) FROM mute_sources WHERE actor=? AND target=?", actors[1], target).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("renaming changed the mute source: %d %v", count, err)
+	}
 	post(actors[0], base+"/revoke", map[string]string{"user": actors[1], "device": actors[1]}, 204)
 	_, _, err = b.Read(ctx)
 	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {

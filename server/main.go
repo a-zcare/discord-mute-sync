@@ -130,13 +130,16 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/group/{group}/mute", a.mute)
 	mux.HandleFunc("POST /api/group/{group}/ack", a.ack)
 	mux.HandleFunc("POST /api/group/{group}/exception", a.exception)
+	mux.HandleFunc("GET /api/group/{group}/exceptions", a.exceptions)
+	mux.HandleFunc("GET /api/group/{group}/members", a.members)
+	mux.HandleFunc("POST /api/group/{group}/confirm", a.confirm)
 	mux.HandleFunc("POST /api/group/{group}/revoke", a.revoke)
 	mux.HandleFunc("GET /api/group/{group}/stream", a.stream)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' wss:"+strings.TrimPrefix(a.origin, "https:")+"; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 		if r.Method == "POST" && r.Header.Get("Origin") != a.origin {
 			http.Error(w, "forbidden", 403)
 			return

@@ -1,13 +1,7 @@
 # Discord Mute Sync
 
-Lightweight, secure, real-time synchronization of personal Discord voice mutes across multiple authorized accounts.
+A private group mute list for Discord Desktop. The Vencord menu prototype opens the shared dashboard for the selected user. Group entries sync over WebSocket. Participants apply Discord audio changes and confirm them manually.
 
-[По-русски](README.ru.md) · [Implementation research](FEASIBILITY.md)
+[По-русски](README.ru.md) · [Installation](INSTALLATION.md) · [Architecture](ARCHITECTURE.md) · [Test results](TEST_RESULTS.md) · [Release readiness](RELEASE_READINESS.md)
 
-The initial repository contains documentation and CI configuration. The Discord integration is pending validation.
-
-## CI
-
-When a root Makefile is added with the application, it must expose `make test` and `make build`. CI runs both targets automatically. Until then it reports those checks as skipped and scans Git history for secrets.
-
-See [security reporting](SECURITY.md), [privacy](PRIVACY.md), and the [MIT license for original project code](LICENSE).
+Run `make test` and `make build` to verify the server locally. Configure `.env` and run `docker compose up -d --build` for an HTTPS deployment. The standalone server is MIT and the Vencord plugin is GPL-3.0-or-later.

@@ -1,0 +1,31 @@
+name: Build artifacts
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
+      - run: make test release
+      - name: Package Docker image
+        run: |
+          docker build -t mute-sync-server:ci .
+          docker save mute-sync-server:ci | gzip > dist/mute-sync-server-image.tar.gz
+          cd dist
+          sha256sum mute-sync-server-image.tar.gz >> SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mute-sync
+          path: dist/
+          if-no-files-found: error

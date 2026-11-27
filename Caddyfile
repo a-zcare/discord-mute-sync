@@ -1,0 +1,3 @@
+{$MUTE_ORIGIN} {
+	reverse_proxy server:8080
+}

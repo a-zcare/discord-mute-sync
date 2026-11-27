@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"errors"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -25,6 +26,13 @@ var groupPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var noAccess = errors.New("access denied")
 
 func openDB(path string) (*sql.DB, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = f.Close(); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err

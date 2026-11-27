@@ -11,3 +11,4 @@ CREATE TABLE IF NOT EXISTS device_sync_states (group_id TEXT REFERENCES groups(i
 CREATE TABLE IF NOT EXISTS personal_exceptions (group_id TEXT REFERENCES groups(id), user_id TEXT REFERENCES users(id), target TEXT, PRIMARY KEY(group_id,user_id,target));
 CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, group_id TEXT REFERENCES groups(id), actor TEXT REFERENCES users(id), action TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS group_device_denials (group_id TEXT REFERENCES groups(id), device_id TEXT REFERENCES devices(id), PRIMARY KEY(group_id,device_id));
+CREATE TABLE IF NOT EXISTS manual_confirmations (group_id TEXT REFERENCES groups(id), device_id TEXT REFERENCES devices(id), target TEXT NOT NULL, revision INTEGER NOT NULL REFERENCES mute_events(revision), created INTEGER NOT NULL, PRIMARY KEY(group_id,device_id,target,revision));

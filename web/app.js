@@ -6,6 +6,8 @@ const group = byId("group");
 const target = byId("target");
 let user, socket, retry, revision = 0, delay = 500, generation = 0;
 const entries = new Map();
+const versions = new Map();
+let exceptions = new Set();
 const history = [];
 
 const snowflake = /^[1-9][0-9]{16,19}$/;
@@ -38,10 +40,33 @@ function render() {
     const filter = byId("search").value.trim();
     const list = byId("active");
     list.replaceChildren();
+    byId("count").textContent = entries.size + " active mute(s)";
     for (const [id, actors] of entries) {
         if (!id.includes(filter)) continue;
         const row = document.createElement("li");
         row.textContent = id + " · " + Array.from(actors).join(", ");
+        const excluded = exceptions.has(id);
+        const exception = document.createElement("button");
+        exception.textContent = excluded ? "Remove my exception" : "Except for me";
+        exception.onclick = async () => {
+            const current = generation;
+            try {
+                await request(groupPath() + "/exception", { target: id, active: !excluded });
+                await loadExceptions(current);
+            } catch (error) { status.textContent = error.message; }
+        };
+        row.append(exception);
+        if (!excluded) {
+            const confirm = document.createElement("button");
+            confirm.textContent = "Confirm manual mute";
+            confirm.onclick = async () => {
+                try {
+                    const result = await request(groupPath() + "/confirm", { target: id, revision: versions.get(id) });
+                    status.textContent = result.recorded ? "Manual mute confirmation saved." : "Already confirmed or superseded.";
+                } catch (error) { status.textContent = error.message; }
+            };
+            row.append(confirm);
+        }
         if (actors.has(user)) {
             const remove = document.createElement("button");
             remove.textContent = "Remove my mute";
@@ -75,6 +100,7 @@ function connect() {
             if (actors.size) entries.set(event.target, actors);
             else entries.delete(event.target);
             revision = event.revision;
+            versions.set(event.target, revision);
             history.unshift(event);
             if (history.length > 50) history.pop();
         }
@@ -103,12 +129,57 @@ function selectGroup() {
     socket?.close();
     revision = 0;
     entries.clear();
+    versions.clear();
+    exceptions = new Set();
+    byId("members").replaceChildren();
     history.length = 0;
     render();
     byId("mutes").hidden = !group.value;
-    if (group.value) connect();
+    if (group.value) {
+        loadExceptions(generation).catch(error => { status.textContent = error.message; });
+        connect();
+    }
     else status.textContent = "Join a group to start";
 }
+
+async function loadExceptions(current) {
+    const result = await request(groupPath() + "/exceptions");
+    if (current !== generation) return;
+    exceptions = new Set(result);
+    render();
+}
+
+async function loadMembers() {
+    const current = generation;
+    const data = await request(groupPath() + "/members");
+    if (current !== generation) return;
+    const rows = data.members.map(member => {
+        const row = document.createElement("li");
+        row.textContent = member.name + " · " + member.role +
+            (member.device ? " · last sign-in " + new Date(member.seen * 1000).toLocaleString() +
+                " · delivered through revision " + member.revision : "");
+        if (data.admin && member.user !== user) {
+            for (const device of member.device ? ["", member.device] : [""]) {
+                const revoke = document.createElement("button");
+                revoke.textContent = device ? "Revoke device" : "Remove member";
+                revoke.onclick = async () => {
+                    if (!window.confirm(revoke.textContent + "?")) return;
+                    try {
+                        await request(groupPath() + "/revoke", { user: member.user, device });
+                        await loadMembers();
+                    } catch (error) { status.textContent = error.message; }
+                };
+                row.append(revoke);
+            }
+        }
+        return row;
+    });
+    byId("members").replaceChildren(...rows);
+}
+
+byId("members-panel").ontoggle = event => {
+    if (event.currentTarget.open && group.value) loadMembers().catch(error => { status.textContent = error.message; });
+};
 
 async function mutate(id, active) {
     try {
