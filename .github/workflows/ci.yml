@@ -25,6 +25,8 @@ jobs:
         run: make test
       - name: Build
         run: make build
+      - name: Check reachable Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
   secret-scan:
     runs-on: ubuntu-latest

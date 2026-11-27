@@ -19,6 +19,7 @@ jobs:
           go-version-file: go.mod
       - run: make test release
       - name: Package Docker image
+        shell: bash
         run: |
           docker build -t mute-sync-server:ci .
           docker save mute-sync-server:ci | gzip > dist/mute-sync-server-image.tar.gz

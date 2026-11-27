@@ -42,6 +42,10 @@ func TestGroupSync(t *testing.T) {
 		}
 	}
 	mustExec(db, "INSERT INTO group_members VALUES ('two',?,'member')", actors[0])
+	const invitation = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const password = "fixture group password"
+	mustExec(db, "UPDATE groups SET password_hash=? WHERE id='two'", passwordHash(password, randomToken()))
+	mustExec(db, "INSERT INTO invitations VALUES (?,'two',?,'member')", hash(invitation), time.Now().Add(time.Hour).Unix())
 	a := &app{db: db, streams: make(map[string]map[chan struct{}]struct{}), joinSlots: make(chan struct{}, 1), joinRate: rate.NewLimiter(10, 10)}
 	srv := httptest.NewUnstartedServer(a.routes())
 	srv.StartTLS()
@@ -101,6 +105,10 @@ func TestGroupSync(t *testing.T) {
 	}
 	b := connect(actors[1], base+"/stream", 101)
 	connect(actors[1], "/api/group/two/stream", 403)
+	post(actors[1], "/api/join", map[string]string{"group": "two", "invitation": invitation, "password": "incorrect"}, 403)
+	post(actors[1], "/api/join", map[string]string{"group": "two", "invitation": invitation, "password": password}, 204)
+	post(actors[2], "/api/join", map[string]string{"group": "two", "invitation": invitation, "password": password}, 403)
+	connect(actors[2], "/api/group/two/stream", 403)
 	set(actors[0], true)
 	first := read(b, actors[0], true)
 	set(actors[0], true)
