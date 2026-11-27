@@ -14,3 +14,7 @@ See [Vencord compatibility](docs/VENCORD.md) for the local mute mechanism and li
 
 
 Alpha also supports a direct plugin WebSocket. An authenticated dashboard session issues an eight-hour, group-scoped pairing code. The database stores its hash. The plugin sends the code as the first WSS frame and checks account continuity locally. The server verifies the code, account, linked browser session and current membership. It persists mutations before acknowledgements and broadcasts. Incoming events affect the shared list. Audio diagnostics are separate, opt-in operations on the chosen active connection.
+
+Alpha.2 adds the `mute-sync.alpha2` subprotocol while retaining Alpha.1 compatibility. Reconnect resumes revisions in memory. A fresh renderer replays the group journal and restores pending operations from per-account IndexedDB. A write acknowledgement means SQLite has committed the transaction. Client operation IDs and mutations are committed together. The client sends separate delivery receipts. An expired or revoked credential stops retries.
+
+Audio application is an opt-in experiment. The plugin reconciles against current voice membership and uses only the active default connection. It records which mutations it made for that connection and consults the ordinary mute store before releasing them. Engine state is shown independently of audible behavior.

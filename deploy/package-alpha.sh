@@ -7,7 +7,7 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 revision=ff5810de5ac334c912321d7528d6d923d28c2db5
-out="$root/dist/v0.1.0-alpha.1"
+out="$root/dist/v0.1.0-alpha.2"
 mkdir -p "$out"
 temp=$(mktemp -d)
 payload="$root/installer/setup/payload.zip"
@@ -31,7 +31,8 @@ cp -r plugin/muteSync.discordDesktop "$vencord/src/userplugins/"
     corepack pnpm build --dev --disable-updater
     corepack pnpm test:ts
     cd dist
-    grep -q 'mute-sync.alpha1' renderer.js
+    grep -q 'mute-sync.alpha2' renderer.js
+    grep -q 'sealPairing' patcher.js
     zip -q "$payload" patcher.js* preload.js* renderer.js* renderer.css*
 )
 
@@ -41,10 +42,10 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$temp/windows/mut
 for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$temp/linux/mute-sync-server-linux-$arch" ./server
 done
-cp README-RU.md .env.example LICENSE "$temp/windows/"
+cp README-RU.md .env.example LICENSE deploy/windows/* "$temp/windows/"
 cp README-RU.md .env.example LICENSE "$temp/linux/"
 cp -r deploy "$temp/linux/"
-(cd "$temp/windows" && zip -q "$out/MuteSync-Server-Windows.zip" .env.example LICENSE README-RU.md mute-sync-server.exe)
+(cd "$temp/windows" && zip -q "$out/MuteSync-Server-Windows.zip" .env.example LICENSE README-RU.md Start-Local.ps1 Caddyfile.local mute-sync-server.exe)
 tar -C "$temp/linux" -czf "$out/MuteSync-Server-Linux.tar.gz" .
 git archive HEAD Dockerfile .dockerignore compose.yaml Caddyfile .env.example LICENSE README-RU.md go.mod go.sum server web | tar -C "$temp/docker" -xf -
 tar -C "$temp/docker" -czf "$out/MuteSync-Docker-Deployment.tar.gz" .
@@ -53,10 +54,10 @@ mkdir -p "$temp/source/src/userplugins"
 cp -r plugin/muteSync.discordDesktop "$temp/source/src/userplugins/"
 cp plugin/LICENSE "$temp/source/src/userplugins/muteSync.discordDesktop/LICENSE"
 tar -C "$temp/source" -czf "$out/MuteSync-Vencord-Source.tar.gz" .
-cp README-RU.md "$out/"
+cp README-RU.md TEST_RESULTS.md CHANGELOG.md "$out/"
 (
     cd "$out"
     sha256sum MuteSync-Setup-Windows.exe MuteSync-Server-Windows.zip MuteSync-Server-Linux.tar.gz \
-        MuteSync-Docker-Deployment.tar.gz MuteSync-Vencord-Source.tar.gz README-RU.md > SHA256SUMS
+        MuteSync-Docker-Deployment.tar.gz MuteSync-Vencord-Source.tar.gz README-RU.md TEST_RESULTS.md CHANGELOG.md > SHA256SUMS
     sha256sum -c SHA256SUMS
 )

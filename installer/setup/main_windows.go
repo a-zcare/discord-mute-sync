@@ -20,7 +20,7 @@ import (
 //go:embed payload.zip
 var payload []byte
 
-const version = "v0.1.0-alpha.1"
+const version = "v0.1.0-alpha.2"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {

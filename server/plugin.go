@@ -3,17 +3,23 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )
 
-const pluginProtocol = "mute-sync.alpha1"
+const pluginProtocol = "mute-sync.alpha2"
+const legacyPluginProtocol = "mute-sync.alpha1"
+
+var operationID = regexp.MustCompile(`^[a-f0-9-]{36}$`)
 
 func (a *app) pluginCode(w http.ResponseWriter, r *http.Request) {
 	id, _, err := a.access(r)
@@ -48,12 +54,14 @@ func (a *app) pluginIdentity(ctx context.Context, group, code string) (identity,
 }
 
 type pluginMessage struct {
-	Type    string `json:"type"`
-	Code    string `json:"code,omitempty"`
-	Account string `json:"account,omitempty"`
-	After   int64  `json:"after,omitempty"`
-	Target  string `json:"target,omitempty"`
-	Active  *bool  `json:"active,omitempty"`
+	Type      string `json:"type"`
+	Operation string `json:"operation,omitempty"`
+	Revision  int64  `json:"revision,omitempty"`
+	Code      string `json:"code,omitempty"`
+	Account   string `json:"account,omitempty"`
+	After     int64  `json:"after,omitempty"`
+	Target    string `json:"target,omitempty"`
+	Active    *bool  `json:"active,omitempty"`
 }
 
 func websocketProtocols(r *http.Request) []string {
@@ -72,7 +80,7 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", 403)
 		return
 	}
-	if !groupPattern.MatchString(r.PathValue("group")) || !slices.Contains(websocketProtocols(r), pluginProtocol) {
+	if !groupPattern.MatchString(r.PathValue("group")) || !(slices.Contains(websocketProtocols(r), pluginProtocol) || slices.Contains(websocketProtocols(r), legacyPluginProtocol)) {
 		http.Error(w, "invalid plugin request", 400)
 		return
 	}
@@ -81,7 +89,7 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many pending plugin connections", 429)
 		return
 	}
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{origin}, Subprotocols: []string{pluginProtocol}})
+	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{origin}, Subprotocols: []string{pluginProtocol, legacyPluginProtocol}})
 	if err != nil {
 		a.pluginHandshakes.Add(-1)
 		return
@@ -110,6 +118,8 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		return wsjson.Write(deadline, c, value)
 	}
+	modern := c.Subprotocol() == pluginProtocol
+	var delivered atomic.Int64
 	wakeup, unsubscribe := a.subscribe(group)
 	defer unsubscribe()
 
@@ -120,16 +130,28 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 			if err := wsjson.Read(ctx, c, &request); err != nil {
 				return
 			}
-			if request.Type != "mute" || !snowflake.MatchString(request.Target) || request.Target == id.user || request.Active == nil {
-				c.Close(websocket.StatusPolicyViolation, "invalid mutation")
-				return
-			}
 			current, err := a.pluginIdentity(ctx, group, hello.Code)
 			if err != nil || current != id {
 				c.Close(websocket.StatusPolicyViolation, "access revoked")
 				return
 			}
-			changed, err := change(ctx, a.db, group, id, request.Target, *request.Active)
+			if modern && request.Type == "delivery" && request.Revision > 0 && request.Revision <= delivered.Load() {
+				_, err = a.db.ExecContext(ctx, "INSERT INTO device_sync_states VALUES (?,?,?) ON CONFLICT(group_id,device_id) DO UPDATE SET revision=max(revision,excluded.revision)", group, id.device, request.Revision)
+				if err != nil {
+					return
+				}
+				continue
+			}
+			if request.Type != "mute" || !snowflake.MatchString(request.Target) || request.Target == id.user || request.Active == nil ||
+				(modern && !operationID.MatchString(request.Operation)) {
+				c.Close(websocket.StatusPolicyViolation, "invalid mutation")
+				return
+			}
+			changed, err := changeWithOperation(ctx, a.db, group, id, request.Target, *request.Active, request.Operation)
+			if errors.Is(err, conflictingOperation) {
+				c.Close(websocket.StatusPolicyViolation, "operation conflict")
+				return
+			}
 			if errors.Is(err, noAccess) || errors.Is(err, sql.ErrNoRows) {
 				c.Close(websocket.StatusPolicyViolation, "access revoked")
 				return
@@ -143,13 +165,33 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 			if changed {
 				a.notify(group)
 			}
-			if write(map[string]any{"type": "saved", "changed": changed, "target": request.Target, "active": *request.Active}) != nil {
+			var through int64
+			if modern && changed {
+				if err := a.db.QueryRowContext(ctx, "SELECT COALESCE(max(revision),0) FROM mute_events WHERE group_id=? AND target=? AND actor=?", group, request.Target, id.user).Scan(&through); err != nil {
+					return
+				}
+			}
+			if write(map[string]any{"type": "saved", "changed": changed, "target": request.Target, "active": *request.Active, "operation": request.Operation, "through": through}) != nil {
 				return
 			}
 		}
 	}()
 
 	after := hello.After
+	if modern && after > 0 {
+		var exists bool
+		if err := a.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM mute_events WHERE group_id=? AND revision=?)", group, after).Scan(&exists); err != nil {
+			return
+		}
+		if !exists {
+			if write(map[string]string{"type": "reset"}) != nil {
+				return
+			}
+			after = 0
+		}
+	}
+	delivered.Store(after)
+	lastExceptions := ""
 	ticker := time.NewTicker(25 * time.Second)
 	defer ticker.Stop()
 	ready := false
@@ -158,11 +200,25 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 			c.Close(websocket.StatusPolicyViolation, "access revoked")
 			return
 		}
+		if modern {
+			excluded, err := a.pluginExceptions(ctx, group, id.user)
+			if err != nil {
+				return
+			}
+			encoded, _ := json.Marshal(excluded)
+			if string(encoded) != lastExceptions {
+				if write(map[string]any{"type": "exceptions", "targets": excluded}) != nil {
+					return
+				}
+				lastExceptions = string(encoded)
+			}
+		}
 		batch, err := events(ctx, a.db, group, after)
 		if err != nil {
 			return
 		}
 		if len(batch) > 0 {
+			delivered.Store(batch[len(batch)-1].Revision)
 			if write(map[string]any{"type": "events", "events": batch}) != nil {
 				return
 			}
@@ -180,6 +236,9 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-wakeup:
 		case <-ticker.C:
+			if modern && write(map[string]string{"type": "heartbeat"}) != nil {
+				return
+			}
 			deadline, stop := context.WithTimeout(ctx, 5*time.Second)
 			err := c.Ping(deadline)
 			stop()
@@ -188,4 +247,21 @@ func (a *app) pluginStream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+func (a *app) pluginExceptions(ctx context.Context, group, user string) ([]string, error) {
+	rows, err := a.db.QueryContext(ctx, "SELECT target FROM personal_exceptions WHERE group_id=? AND user_id=? ORDER BY target", group, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	targets := []string{}
+	for rows.Next() {
+		var target string
+		if err := rows.Scan(&target); err != nil {
+			return nil, err
+		}
+		targets = append(targets, target)
+	}
+	return targets, rows.Err()
 }

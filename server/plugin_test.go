@@ -35,8 +35,9 @@ func TestPluginWebSocket(t *testing.T) {
 	defer db.Close()
 	const actor = "10000000000000001"
 	const peer = "10000000000000002"
+	const offline = "10000000000000003"
 	const target = "10000000000000004"
-	for _, user := range []string{actor, peer} {
+	for _, user := range []string{actor, peer, offline} {
 		for _, item := range []struct {
 			query string
 			args  []any
@@ -95,10 +96,11 @@ func TestPluginWebSocket(t *testing.T) {
 		}
 	}
 	type frame struct {
-		Type   string
-		Events []event
-		Target string
-		Active bool
+		Type    string
+		Events  []event
+		Targets []string
+		Target  string
+		Active  bool
 	}
 	read := func(conn *websocket.Conn) frame {
 		t.Helper()
@@ -110,7 +112,7 @@ func TestPluginWebSocket(t *testing.T) {
 	}
 	const origin = "https://discord.com"
 	dial("alpha", "https://other.example", 403)
-	firstCode, peerCode := code(actor), code(peer)
+	firstCode, peerCode, offlineCode := code(actor), code(peer), code(offline)
 	for _, attempt := range []struct{ group, account string }{{"alpha", peer}, {"other", actor}} {
 		rejected := dial(attempt.group, origin, 101)
 		write(rejected, pluginMessage{Type: "hello", Code: firstCode, Account: attempt.account})
@@ -122,11 +124,14 @@ func TestPluginWebSocket(t *testing.T) {
 	first, second := dial("alpha", origin, 101), dial("alpha", origin, 101)
 	write(first, pluginMessage{Type: "hello", Code: firstCode, Account: actor})
 	write(second, pluginMessage{Type: "hello", Code: peerCode, Account: peer})
-	if read(first).Type != "ready" || read(second).Type != "ready" {
-		t.Fatal("ready expected")
+	for _, conn := range []*websocket.Conn{first, second} {
+		if read(conn).Type != "exceptions" || read(conn).Type != "ready" {
+			t.Fatal("initial exceptions and ready expected")
+		}
 	}
 	active := true
-	write(first, pluginMessage{Type: "mute", Target: target, Active: &active})
+	firstMutation := pluginMessage{Type: "mute", Target: target, Active: &active, Operation: "10000000-0000-0000-0000-000000000001"}
+	write(first, firstMutation)
 	var saved, echoed bool
 	for range 2 {
 		f := read(first)
@@ -140,9 +145,88 @@ func TestPluginWebSocket(t *testing.T) {
 	if f.Type != "events" || len(f.Events) != 1 || f.Events[0].Actor != actor || !f.Events[0].Active {
 		t.Fatalf("unexpected peer message: %#v", f)
 	}
+	firstRevision := f.Events[0].Revision
+	write(second, pluginMessage{Type: "delivery", Revision: firstRevision})
+	if _, err := db.Exec("INSERT INTO personal_exceptions VALUES ('alpha',?,?)", offline, target); err != nil {
+		t.Fatal(err)
+	}
+	a.notify("alpha")
+
+	// The second source must remain when the first source is removed.
+	write(second, pluginMessage{Type: "mute", Target: target, Active: &active, Operation: "10000000-0000-0000-0000-000000000002"})
+	if f := read(first); f.Type != "events" || f.Events[0].Actor != peer {
+		t.Fatalf("second source: %#v", f)
+	}
+	for range 2 {
+		read(second)
+	}
+	inactive := false
+	write(first, pluginMessage{Type: "mute", Target: target, Active: &inactive, Operation: "10000000-0000-0000-0000-000000000003"})
+	for range 2 {
+		read(first)
+	}
+	if f := read(second); f.Type != "events" || f.Events[0].Active {
+		t.Fatalf("remove event: %#v", f)
+	}
+	write(first, firstMutation)
+	if f := read(first); f.Type != "saved" {
+		t.Fatalf("duplicate not acknowledged: %#v", f)
+	}
+	var sources int
+	if err := db.QueryRow("SELECT count(*) FROM mute_sources WHERE target=?", target).Scan(&sources); err != nil || sources != 1 {
+		t.Fatalf("stale replay recreated source: %d %v", sources, err)
+	}
 	code(actor)
 	_, _, err = first.Read(ctx)
 	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Fatalf("previous code remains active: %v", err)
 	}
+	second.CloseNow()
+	srv.Close()
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := openDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	a = &app{db: reopened, streams: make(map[string]map[chan struct{}]struct{})}
+	srv = httptest.NewTLSServer(a.routes())
+	defer srv.Close()
+	a.origin = srv.URL
+	third := dial("alpha", origin, 101)
+	write(third, pluginMessage{Type: "hello", Code: offlineCode, Account: offline, After: firstRevision})
+	if f := read(third); f.Type != "exceptions" || len(f.Targets) != 1 || f.Targets[0] != target {
+		t.Fatalf("missing personal exception: %#v", f)
+	}
+	if f := read(third); f.Type != "events" || len(f.Events) != 2 || f.Events[0].Actor != peer || f.Events[1].Active {
+		t.Fatalf("offline replay: %#v", f)
+	}
+	if f := read(third); f.Type != "ready" {
+		t.Fatalf("reconnect: %#v", f)
+	}
+	var acknowledged int64
+	if err := reopened.QueryRow("SELECT revision FROM device_sync_states WHERE group_id='alpha' AND device_id=?", peer).Scan(&acknowledged); err != nil || acknowledged != firstRevision {
+		t.Fatalf("delivery not persisted: %d %v", acknowledged, err)
+	}
+
+	rejoined := dial("alpha", origin, 101)
+	write(rejoined, pluginMessage{Type: "hello", Code: peerCode, Account: peer, After: firstRevision})
+	for _, kind := range []string{"exceptions", "events", "ready"} {
+		if f := read(rejoined); f.Type != kind {
+			t.Fatalf("peer reconnect: %#v", f)
+		}
+	}
+	write(rejoined, pluginMessage{Type: "mute", Target: target, Active: &inactive, Operation: "10000000-0000-0000-0000-000000000004"})
+	if f := read(third); f.Type != "events" || f.Events[0].Active {
+		t.Fatalf("final removal: %#v", f)
+	}
+	for range 2 {
+		read(rejoined)
+	}
+	if err := reopened.QueryRow("SELECT count(*) FROM mute_sources WHERE target=?", target).Scan(&sources); err != nil || sources != 0 {
+		t.Fatalf("final source remained: %d %v", sources, err)
+	}
+
 }

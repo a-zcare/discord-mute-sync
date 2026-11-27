@@ -16,3 +16,10 @@ Reproduce the software tests with `make test`. The WebSocket tests exercise the 
 ## v0.1.0-alpha.1
 
 The direct WSS protocol passed its integration test with two synthetic accounts. The test covers old schema migration, scoped pairing, wrong-account and wrong-origin rejection, a confirmed durable mutation, peer delivery and invalidation of a replaced code. Setup directory-swap tests cover failure rollback, backup, restore and settings preservation. The audio probe requires an installed test client and a consenting voice participant.
+
+## v0.1.0-alpha.2
+
+- The race-enabled Go suite exercises three synthetic TLS WebSocket clients, independent mute sources, stale duplicate operation replay, personal exclusions, delivery receipts, reconnect with a cursor after a SQLite-backed server restart, account and group isolation, invitation redemption and backup.
+- Installer swap tests cover initial staging, upgrade over Alpha.1, preservation of the original build and settings, rollback after an invalid replacement, and restore. This is a filesystem fixture.
+- The release packaging command builds and type-checks pinned Vencord and builds Windows AMD64 and Linux AMD64/ARM64 servers.
+- Live Discord, audible mute state, real OAuth2, and Vencord installation over a user's running Discord are not covered by the synthetic tests.

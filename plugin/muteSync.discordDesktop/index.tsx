@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { MessageDecorationProps } from "@api/MessageDecorations";
+import { useSyncExternalStore } from "react";
 import { definePluginSettings } from "@api/Settings";
 import definePlugin, { OptionType } from "@utils/types";
 import type { User } from "@vencord/discord-types";
 import { MediaEngineStore, Menu, SelectedChannelStore, showToast, UserStore, VoiceStateStore } from "@webpack/common";
 
-import { ConnectionPanel, disconnect, sendMute, syncStatus } from "./connection";
+import { ConnectionPanel } from "./connection";
+import { muteState, refreshVoice, startSession, stopSession, subscribe, toggleMute } from "./session";
 
 const settings = definePluginSettings({
     connection: {
         type: OptionType.COMPONENT,
         component: () => <ConnectionPanel url={dashboardUrl} />,
     },
+    autoMute: {
+        type: OptionType.BOOLEAN,
+        default: false,
+        description: "Experimental voice application / Экспериментальное применение голосовых мутов",
+        onChange: refreshVoice,
+    },
     inspectLocalMute: {
         type: OptionType.BOOLEAN,
         default: false,
-        description: "Test local mute for 60 seconds / Проверять личный мут в течение 60 секунд",
+        description: "Advanced: Test local mute for 60 seconds / Проверять личный мут в течение 60 секунд",
+        onChange: refreshVoice,
     },
     testEngineWrite: {
         type: OptionType.BOOLEAN,
         default: false,
-        description: "When inspecting, test a 5-second local engine mute / При диагностике проверять 5-секундный мут",
+        description: "Advanced: When inspecting, test a 5-second local engine mute / При диагностике проверять 5-секундный мут",
     },
     dashboard: {
         type: OptionType.STRING,
@@ -144,12 +154,29 @@ function testEngineMute(userId: string, accountId: string) {
     }
 }
 
+function initiators(target: string) {
+    const account = UserStore.getCurrentUser()?.id;
+    const group = account ? muteState(target, account) : undefined;
+    if (!group?.checked) return "";
+    return "Mute Sync · " + (group.actors.length
+        ? group.actors.map(id => UserStore.getUser(id)?.username ?? id).join(", ")
+        : "Pending / В очереди");
+}
+
+function GroupMuteBadge({ message }: MessageDecorationProps) {
+    const read = () => initiators(message.author.id);
+    const label = useSyncExternalStore(subscribe, read);
+    return label ? <span title={label} aria-label={label}>🔇</span> : null;
+}
+
 export default definePlugin({
     name: "MuteSync",
     description: "Open the private mute group for a selected user / Открыть групповую запись мута",
     authors: [{ name: "a-zcare", id: 0n }],
     settings,
-    stop: () => { restoreEngine?.(); stopInspection?.(); disconnect(); },
+    renderMessageDecoration: GroupMuteBadge,
+    start: () => startSession(() => settings.store.autoMute && !settings.store.inspectLocalMute),
+    stop: () => { restoreEngine?.(); stopInspection?.(); stopSession(); },
     contextMenus: {
         "user-context": (children, { user }: { user?: User }) => {
             const url = dashboardUrl();
@@ -157,10 +184,14 @@ export default definePlugin({
             const account = UserStore.getCurrentUser();
             if (!account || !user || user.id === account.id) return;
 
-            const sync = inspecting ? undefined : syncStatus(user.id, account.id);
+            const sync = inspecting ? undefined : muteState(user.id, account.id);
             if (sync) {
-                children.push(<Menu.MenuCheckboxItem id="mute-sync" label="Mute Sync" checked={sync.active}
-                    disabled={sync.pending} action={() => sendMute(user.id, account.id)} />);
+
+                children.push(<Menu.MenuCheckboxItem id="mute-sync"
+                    label={sync.checked ? "🔇 Mute Sync" : "Mute Sync"}
+                    subtext={initiators(user.id) || undefined}
+                    checked={sync.checked} disabled={sync.disabled}
+                    action={() => void toggleMute(user.id, account.id)} />);
                 return;
             }
 

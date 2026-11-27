@@ -440,6 +440,7 @@ func (a *app) exception(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "storage unavailable", 500)
 		return
 	}
+	a.notify(r.PathValue("group"))
 	w.WriteHeader(204)
 }
 

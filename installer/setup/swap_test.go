@@ -36,11 +36,19 @@ func TestSwapPreservesBuildAndSettings(t *testing.T) {
 	expect(active, "alpha")
 	expect(backup, "old")
 	expect(settings, "settings")
+	write(staged, "alpha2")
+	previous := filepath.Join(base, "alpha1")
+	if err := swap(active, staged, previous); err != nil {
+		t.Fatal(err)
+	}
+	expect(active, "alpha2")
+	expect(previous, "alpha")
+	expect(backup, "old")
 	if err := swap(active, backup, staged); err != nil {
 		t.Fatal(err)
 	}
 	expect(active, "old")
-	expect(staged, "alpha")
+	expect(staged, "alpha2")
 	expect(settings, "settings")
 }
 

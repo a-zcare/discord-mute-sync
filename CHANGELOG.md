@@ -1,0 +1,10 @@
+# Changelog
+
+## v0.1.0-alpha.2
+
+- Added an opt-in voice engine adapter for active participants, including deferred application, per-connection mute ownership and preservation of independent personal mutes.
+- Added automatic WSS reconnect, jittered exponential backoff, heartbeat, a local durable operation queue, delivery receipts, revision replay and transactional operation deduplication.
+- Windows pairing uses Electron safeStorage. The server continues to accept the Alpha.1 WSS protocol.
+- Added group count, connection errors, message-author and menu indicators, initiator tooltips and advanced diagnostics. Role colors still use RoleColorEverywhere.
+- Windows setup now embeds Alpha.2 and preserves the original Vencord build plus the previous Alpha on upgrade. Added a local HTTPS launcher using Caddy.
+- The Discord audio engine and live OAuth2 still require a two-computer check with consenting real accounts.

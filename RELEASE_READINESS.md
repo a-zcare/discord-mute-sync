@@ -13,3 +13,7 @@ Status is a private development preview. The setup pull request initialized the 
 ## v0.1.0-alpha.1
 
 This draft integrates a direct WebSocket, group-scoped pairing codes, a rollback-capable Windows setup for existing standard Vencord, and an opt-in five-second engine probe. The Windows and Discord runtime limitations and the two-computer procedure are in [README-RU.md](README-RU.md).
+
+## v0.1.0-alpha.2
+
+The private draft includes the updated setup, local Windows TLS launcher, outbox and reconnect support, and experimental voice application. Keep the audio feature opt-in through the two-computer pilot. Verify actual audibility, the installed Vencord build, and Discord OAuth2 before promoting it. The server database migrates to version 3. Retain a pre-upgrade SQLite backup for an Alpha.1 server rollback.

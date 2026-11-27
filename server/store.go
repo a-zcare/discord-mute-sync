@@ -24,9 +24,13 @@ var schema string
 //go:embed schema-v2.sql
 var schemaV2 string
 
+//go:embed schema-v3.sql
+var schemaV3 string
+
 var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
 var groupPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var noAccess = errors.New("access denied")
+var conflictingOperation = errors.New("operation ID reused with different content")
 
 func openDB(path string) (*sql.DB, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
@@ -53,7 +57,7 @@ func openDB(path string) (*sql.DB, error) {
 	}
 	var version int
 	err = tx.QueryRow("PRAGMA user_version").Scan(&version)
-	if err == nil && version > 2 {
+	if err == nil && version > 3 {
 		err = errors.New("unsupported database version")
 	}
 	if err == nil && version == 0 {
@@ -61,8 +65,11 @@ func openDB(path string) (*sql.DB, error) {
 	}
 	if err == nil && version < 2 {
 		_, err = tx.Exec(schemaV2)
+	}
+	if err == nil && version < 3 {
+		_, err = tx.Exec(schemaV3)
 		if err == nil {
-			_, err = tx.Exec("PRAGMA user_version=2")
+			_, err = tx.Exec("PRAGMA user_version=3")
 		}
 	}
 	if err != nil {
@@ -104,6 +111,10 @@ type event struct {
 }
 
 func change(ctx context.Context, db *sql.DB, group string, id identity, target string, active bool) (bool, error) {
+	return changeWithOperation(ctx, db, group, id, target, active, "")
+}
+
+func changeWithOperation(ctx context.Context, db *sql.DB, group string, id identity, target string, active bool, operation string) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -122,6 +133,23 @@ func change(ctx context.Context, db *sql.DB, group string, id identity, target s
 	if !allowed {
 		return false, noAccess
 	}
+	if operation != "" {
+		var recordedTarget string
+		var recordedActive bool
+		err := tx.QueryRowContext(ctx, "SELECT target,active FROM plugin_mutations WHERE group_id=? AND actor=? AND operation=?", group, id.user, operation).Scan(&recordedTarget, &recordedActive)
+		if err == nil {
+			if recordedTarget != target || recordedActive != active {
+				return false, conflictingOperation
+			}
+			return false, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if _, err = tx.ExecContext(ctx, "INSERT INTO plugin_mutations VALUES (?,?,?,?,?)", group, id.user, operation, target, active); err != nil {
+			return false, err
+		}
+	}
 	actor := id.user
 	now := time.Now().Unix()
 	var result sql.Result
@@ -134,8 +162,11 @@ func change(ctx context.Context, db *sql.DB, group string, id identity, target s
 		return false, err
 	}
 	count, err := result.RowsAffected()
-	if err != nil || count == 0 {
+	if err != nil {
 		return false, err
+	}
+	if count == 0 {
+		return false, tx.Commit()
 	}
 	_, err = tx.ExecContext(ctx, "INSERT INTO mute_events(group_id,target,actor,active,created) VALUES (?,?,?,?,?)", group, target, actor, active, now)
 	if err != nil {
