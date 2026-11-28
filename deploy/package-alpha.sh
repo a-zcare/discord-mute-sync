@@ -67,10 +67,11 @@ mkdir "$temp/source/official-installer" "$temp/source/mutesync-setup"
 git -C "$upstream" archive FETCH_HEAD | tar -C "$temp/source/official-installer" -xf -
 git archive HEAD installer/setup deploy/package-alpha.sh LICENSE | tar -C "$temp/source/mutesync-setup" -xf -
 tar -C "$temp/source" -czf "$out/MuteSync-Vencord-Source.tar.gz" .
-cp README-RU.md TEST_RESULTS.md CHANGELOG.md "$out/"
+cp "$temp/linux/mute-sync-server-linux-amd64" "$out/"
+cp README-RU.md TEST_RESULTS.md CHANGELOG.md docs/UPDATE-ALPHA3-RU.md "$out/"
 (
     cd "$out"
     sha256sum MuteSync-Setup-Windows.exe MuteSync-Server-Windows.zip MuteSync-Server-Linux.tar.gz \
-        MuteSync-Docker-Deployment.tar.gz MuteSync-Vencord-Source.tar.gz README-RU.md TEST_RESULTS.md CHANGELOG.md > SHA256SUMS
+        MuteSync-Docker-Deployment.tar.gz MuteSync-Vencord-Source.tar.gz mute-sync-server-linux-amd64 README-RU.md TEST_RESULTS.md CHANGELOG.md UPDATE-ALPHA3-RU.md > SHA256SUMS
     sha256sum -c SHA256SUMS
 )

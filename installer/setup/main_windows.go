@@ -28,8 +28,11 @@ func findDiscord(root string) (string, error) {
 	if err != nil {
 		return "", errors.New("standard Discord Desktop Stable installation not found")
 	}
-	var newest string
+	var newest, upstreamChoice string
 	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "app-") && exists(filepath.Join(root, entry.Name(), "resources")) && entry.Name() > upstreamChoice {
+			upstreamChoice = entry.Name()
+		}
 		if entry.IsDir() && strings.HasPrefix(entry.Name(), "app-") && exists(filepath.Join(root, entry.Name(), "Discord.exe")) {
 			version := strings.TrimPrefix(entry.Name(), "app-")
 			if newest == "" || newerVersion(version, strings.TrimPrefix(newest, "app-")) {
@@ -39,6 +42,9 @@ func findDiscord(root string) (string, error) {
 	}
 	if newest == "" {
 		return "", errors.New("Discord Desktop Stable app folder not found")
+	}
+	if newest != upstreamChoice {
+		return "", errors.New("Discord version directories are ambiguous; complete the Discord update first")
 	}
 	return filepath.Join(root, newest, "Discord.exe"), nil
 }
