@@ -53,6 +53,13 @@ func apply(action string, allowVencord, allowServer bool) error {
 	base := filepath.Join(config, "Vencord")
 	active := filepath.Join(base, "dist")
 	original := filepath.Join(base, "mute-sync-before-alpha")
+	emptyBuild, err := emptyDirectory(active)
+	if err != nil {
+		return fmt.Errorf("check existing Vencord dist directory: %w", err)
+	}
+	if emptyBuild {
+		log.Printf("Found empty Vencord dist directory; treating it as no installed build")
+	}
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return err
 	}
@@ -83,7 +90,7 @@ func apply(action string, allowVencord, allowServer bool) error {
 		return errors.New("Allow the bundled Vencord installer / Разрешите установку Vencord")
 	}
 	debugLogf("MuteSync user data directory: %s", base)
-	if !removing && exists(active) {
+	if !removing && exists(active) && !emptyBuild {
 		renderer, err := os.ReadFile(filepath.Join(active, "renderer.js"))
 		if err != nil && action != "repair" {
 			return fmt.Errorf("Existing build cannot be checked, use Repair only for MuteSync: %w", err)
@@ -165,7 +172,7 @@ func apply(action string, allowVencord, allowServer bool) error {
 		}
 	}
 	saved := filepath.Join(backup, "dist")
-	hadBuild := exists(active)
+	hadBuild := exists(active) && !emptyBuild
 	if hadBuild && !installedAlpha && !exists(original) {
 		saved = original
 	}
@@ -173,8 +180,15 @@ func apply(action string, allowVencord, allowServer bool) error {
 		if err := swap(active, staged, saved); err != nil {
 			return err
 		}
-	} else if err := os.Rename(staged, active); err != nil {
-		return err
+	} else {
+		if emptyBuild {
+			if err := os.Remove(active); err != nil {
+				return fmt.Errorf("remove empty Vencord dist directory: %w", err)
+			}
+		}
+		if err := os.Rename(staged, active); err != nil {
+			return err
+		}
 	}
 	patchedHere := false
 	restore := func(cause error) error {

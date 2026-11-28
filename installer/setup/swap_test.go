@@ -57,3 +57,23 @@ func TestNumericVersions(t *testing.T) {
 		t.Fatal("unexpected Discord version ordering")
 	}
 }
+
+func TestEmptyDirectory(t *testing.T) {
+	base := t.TempDir()
+	path := filepath.Join(base, "dist")
+	if empty, err := emptyDirectory(path); err != nil || empty {
+		t.Fatalf("missing path: empty=%t err=%v", empty, err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if empty, err := emptyDirectory(path); err != nil || !empty {
+		t.Fatalf("empty directory: empty=%t err=%v", empty, err)
+	}
+	if err := os.WriteFile(filepath.Join(path, "renderer.js"), []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if empty, err := emptyDirectory(path); err != nil || empty {
+		t.Fatalf("non-empty directory: empty=%t err=%v", empty, err)
+	}
+}

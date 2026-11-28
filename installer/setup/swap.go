@@ -13,6 +13,24 @@ func exists(path string) bool {
 	return err == nil
 }
 
+func emptyDirectory(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return false, nil
+	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return false, err
+	}
+	return len(entries) == 0, nil
+}
+
 func swap(active, replacement, backup string) error {
 	if _, err := os.Lstat(backup); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("backup path already exists or is inaccessible: %s", backup)

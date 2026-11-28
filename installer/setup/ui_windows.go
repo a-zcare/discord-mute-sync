@@ -113,7 +113,7 @@ func showSetup(debug bool) (string, bool, bool, error) {
 	if windowState.window == 0 {
 		return "", false, false, errors.New("CreateWindowExW failed; Windows could not create the installer window")
 	}
-	if createControl(windowState.window, "STATIC", "Discord Mute Sync · v0.1.0-alpha.5", 18, 16, 610, 32, 0, 0, instance) == 0 {
+	if createControl(windowState.window, "STATIC", "Discord Mute Sync · v0.1.0-alpha.6", 18, 16, 610, 32, 0, 0, instance) == 0 {
 		procDestroyWindow.Call(windowState.window)
 		return "", false, false, errors.New("could not create the installer title control")
 	}

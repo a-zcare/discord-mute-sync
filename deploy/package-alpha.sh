@@ -7,7 +7,7 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 revision=ff5810de5ac334c912321d7528d6d923d28c2db5
-out="$root/dist/v0.1.0-alpha.5"
+out="$root/dist/v0.1.0-alpha.6"
 mkdir -p "$out"
 temp=$(mktemp -d)
 payload="$root/installer/setup/payload.zip"

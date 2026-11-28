@@ -49,3 +49,12 @@ Clean Windows 10 and Windows 11 with an actual Discord installation are the rele
 - Russian log encoding: began with a UTF-8 Alpha.4 log without BOM; Alpha.5 retained its Russian text, migrated the file to UTF-8 with BOM, and wrote/read back the Russian startup text correctly.
 - Scope: the fixture's Discord executable was replaced with a no-op stub to prevent opening a real user session. This validates installation into an isolated genuine Discord resource tree, not launching Discord, logging in, audio behavior, or real account integration. The host is Windows 11 build 26300; clean Windows 10 and clean Windows 11 installation testing remain outstanding. The working Discord profile and hosted server were not changed.
 - Installer EXE is self-contained and x64 GUI. Tests do not establish Authenticode trust, Windows 10 compatibility, or client runtime behavior. Keep the release as a draft pending clean OS and live-client checks.
+
+
+## v0.1.0-alpha.6 connection diagnostics and installer fix
+
+- Automated checks and package build: pending.
+- Live successful pairing and restore after a Discord restart: pending. The test requires a valid short-lived code from a voluntarily authenticated group member; do not substitute a synthetic code for successful server authentication.
+- Added safe stage diagnostics that exclude pairing credentials, Discord IDs, cookies and passwords. Run diagnostics probes a random temporary IndexedDB record and deletes it; SafeStorage round-trip uses an in-memory non-secret sentinel.
+- Installer behavior for an existing empty `Vencord/dist` is covered by a filesystem test; unknown non-empty builds remain fail-closed.
+- Hosted server was not changed.

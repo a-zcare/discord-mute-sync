@@ -16,7 +16,7 @@ import (
 //go:embed payload.zip
 var payload []byte
 
-const version = "v0.1.0-alpha.5"
+const version = "v0.1.0-alpha.6"
 
 var debugMode bool
 

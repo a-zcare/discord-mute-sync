@@ -56,6 +56,9 @@ func TestInstallUpdateRepairUninstallOnDiscordFixture(t *testing.T) {
 	if err := os.MkdirAll(settingsDir, 0700); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Mkdir(filepath.Join(base, "dist"), 0700); err != nil {
+		t.Fatalf("create empty Vencord dist fixture: %v", err)
+	}
 	prior := []byte(`{"plugins":{"UnrelatedPlugin":{"enabled":true,"value":7}}}`)
 	if err := os.WriteFile(filepath.Join(settingsDir, "settings.json"), prior, 0600); err != nil {
 		t.Fatal(err)
