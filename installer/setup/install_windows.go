@@ -165,7 +165,7 @@ func apply(action string, allowVencord, allowServer bool) error {
 	if err := os.WriteFile(filepath.Join(staged, "package.json"), []byte("{}"), 0644); err != nil {
 		return err
 	}
-	useCleanLoader := fresh || (!standard && !exists(active))
+	useCleanLoader := fresh || (!standard && (!exists(active) || emptyBuild))
 	if useCleanLoader {
 		if err := os.WriteFile(filepath.Join(staged, "mute-sync-owns-loader"), nil, 0600); err != nil {
 			return err

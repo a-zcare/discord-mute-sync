@@ -53,8 +53,8 @@ Clean Windows 10 and Windows 11 with an actual Discord installation are the rele
 
 ## v0.1.0-alpha.6 connection diagnostics and installer fix
 
-- Automated checks and package build: pending.
-- Live successful pairing and restore after a Discord restart: pending. The test requires a valid short-lived code from a voluntarily authenticated group member; do not substitute a synthetic code for successful server authentication.
-- Added safe stage diagnostics that exclude pairing credentials, Discord IDs, cookies and passwords. Run diagnostics probes a random temporary IndexedDB record and deletes it; SafeStorage round-trip uses an in-memory non-secret sentinel.
-- Installer behavior for an existing empty `Vencord/dist` is covered by a filesystem test; unknown non-empty builds remain fail-closed.
+- `make test` (Go race suite, web syntax and invitation test), `go vet ./...`, Vencord production-source build and `pnpm test:ts` passed. Package SHA256 checks passed.
+- Windows 11 build 26300 fixture test: pending final rerun. The first run exposed an ownership-marker issue for empty `Vencord/dist`; the fix is included in the candidate.
+- Live successful pairing and restore after a Discord restart: pending. This requires a valid short-lived code from a voluntarily authenticated group member; do not substitute a synthetic code for successful server authentication.
+- Added safe stage diagnostics that exclude pairing credentials, Discord IDs, cookies and passwords. Run diagnostics probes a random temporary encrypted pairing record and deletes it; the SafeStorage probe is an in-memory non-secret sentinel.
 - Hosted server was not changed.

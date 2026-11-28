@@ -5,7 +5,7 @@
 - Replaced the generic pairing-save failure with safe stage diagnostics for native IPC encryption, account binding and IndexedDB read/write. Raw exception text, pairing codes and account IDs are never logged or copied.
 - Added advanced Run diagnostics and Copy diagnostics controls covering the Vencord native IPC registry, Windows safeStorage backend and round-trip, IndexedDB write/read/delete, server connect-src permission, saved-pairing restoration state and WebSocket status.
 - SafeStorage remains required; the `basic_text` backend is rejected instead of weakening credential protection.
-- Fixed setup over an existing empty `Vencord/dist`; the empty directory is treated as no installed build while non-empty unknown builds remain protected.
+- Fixed setup over an existing empty `Vencord/dist`; it is treated as no installed build, and the setup correctly marks the Vencord loader as installer-owned for later removal. Non-empty unknown builds remain protected.
 - Compatibility: Alpha.6 keeps the Alpha.2 WSS subprotocol and works with the Alpha.3 Go server API.
 
 - Fixed confirmation handling: Alpha.4 read checkbox HWNDs after destroying their parent window, so `BM_GETCHECK` returned the unchecked state.
