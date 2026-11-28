@@ -32,20 +32,11 @@ The standalone backup, restore and update helpers are under `deploy/`. The backu
 
 ## Windows and Vencord
 
-Use Discord Desktop and Vencord's documented custom source build. Keep an independent checkout of any existing Vencord sources and back up your current build and settings before changing them. Use Node 24 and the pinned pnpm version from upstream's `package.json`.
+Download `MuteSync-Setup-Windows.exe` and `SHA256SUMS` from the draft/release assets and verify the checksum before running. The x64 installer embeds the pinned Vencord custom plugin build and the official Vencord Installer CLI. It uses native Win32 controls, so Windows PowerShell, .NET WinForms, Node.js, Git, and a separate Vencord installer are not setup prerequisites. It supports standard Discord Desktop Stable on Windows x64.
 
-```powershell
-git clone https://github.com/Vendicated/Vencord.git
-Set-Location Vencord
-git checkout --detach ff5810de5ac334c912321d7528d6d923d28c2db5
-New-Item -ItemType Directory -Force src/userplugins | Out-Null
-Copy-Item -Recurse <project-path>/plugin/muteSync.discordDesktop src/userplugins/
-corepack pnpm install --frozen-lockfile
-corepack pnpm build --dev
-corepack pnpm test:ts
-```
+Close Discord from the system tray, launch the installer, review the Vencord and server consent checkboxes, and select Install, Update, Repair, or Uninstall. It preserves settings and refuses to replace a Vencord build containing unrelated custom user plugins. It backs up supported builds before replacement. After installation it starts Discord and opens the configured dashboard. The server invitation/password and Discord OAuth consent remain user actions.
 
-For an existing custom checkout, copy only the Mute Sync directory and preserve the other user plugins. Verify this commit and build before following Vencord's official instructions to install the custom build into Discord. Restart Discord, enable MuteSync in Vencord, and set the dashboard HTTPS URL. To update, replace only this plugin directory and rebuild. To remove Mute Sync, disable it and rebuild from the same source tree with that directory removed. See [Vencord Docs](https://docs.vencord.dev/).
+For support diagnostics, run `MuteSync-Setup-Windows.exe --debug`. The installer always writes `%TEMP%\MuteSync-Installer.log`; inspect it before sharing. For source reproduction and upstream licenses, use `MuteSync-Vencord-Source.tar.gz`. See [Vencord Docs](https://docs.vencord.dev/) for the risks of using an unofficial client modification.
 
 ## Connect a friend
 

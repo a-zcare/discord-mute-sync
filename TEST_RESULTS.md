@@ -29,3 +29,11 @@ The direct WSS protocol passed its integration test with two synthetic accounts.
 The Go suite covers dashboard invitation authorization, origin checks, one-time redemption, immutable member-role issuance and settings merge. The corresponding source archive includes the pinned Vencord source, official Installer source and both GPL notices.
 
 Clean Windows 10 and Windows 11 with an actual Discord installation are the release gate for Install, Update, Repair and Uninstall. Filesystem tests and an executable smoke test on the available Windows 11 host cannot establish those results. Keep the draft unpublished pending that matrix.
+
+## v0.1.0-alpha.4 installer fix
+
+- Root cause class: Alpha.3 delegated the entire user interface to a hidden PowerShell/WinForms child process. PowerShell launch/WinForms startup errors were captured only as a process exit error; successful exit with an empty/malformed selection was silently ignored. No diagnostic log was created. This made UI failures indistinguishable from a no-op on systems where the external GUI host could not start.
+- Replaced the external GUI host with native Win32 controls in the self-contained Go PE. The UI smoke test created all four action buttons and both consent controls on the available Windows 11 host (build 26300); the executable reports `PE32+ x86-64`, GUI subsystem, with no CLR runtime header.
+- The official Vencord Installer CLI v1.5.2 was launched on the Windows 11 host with `--help`; its PE imports only `kernel32.dll`, and its pinned SHA256 matched. A genuine Discord Desktop app directory was copied to a temporary fixture; official CLI install and uninstall both patched/restored that disposable copy successfully. The user's working Discord directory was not touched.
+- Installer diagnostic log creation and native control construction passed on Windows. Installer settings/swap tests cross-compiled and ran on the Windows host.
+- Full MuteSync install/update/repair/uninstall against the disposable Discord fixture is pending the final Alpha.4 payload build. Clean Windows 10 and Windows 11 machines are not available, so the clean-OS matrix remains unverified. Do not publish until the integration run is complete and reviewed.

@@ -1,114 +1,135 @@
 package main
 
 import (
-	"archive/zip"
-	"bytes"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strings"
+	"runtime"
+	debugpkg "runtime/debug"
 )
 
 //go:embed payload.zip
 var payload []byte
 
-const version = "v0.1.0-alpha.3"
+const version = "v0.1.0-alpha.4"
 
-func findDiscord(root string) (string, error) {
-	if os.Getenv("LOCALAPPDATA") == "" {
-		return "", errors.New("LOCALAPPDATA is unavailable")
+var debugMode bool
+
+func main() {
+	if err := run(); err != nil {
+		log.Printf("FATAL: %v", err)
+		showMessage(fmt.Sprintf("MuteSync setup failed / Ошибка установки MuteSync:\n\n%s\n\nLog / Журнал: %s", err, installerLogPath()), true)
 	}
-	entries, err := os.ReadDir(root)
+}
+
+func run() (result error) {
+	file, err := openInstallerLog()
 	if err != nil {
-		return "", errors.New("standard Discord Desktop Stable installation not found")
+		showMessage("Could not create the installer log in %TEMP% / Не удалось создать журнал установщика в %TEMP%:\n\n"+err.Error(), true)
+		return err
 	}
-	var newest, upstreamChoice string
-	for _, entry := range entries {
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), "app-") && exists(filepath.Join(root, entry.Name(), "resources")) && entry.Name() > upstreamChoice {
-			upstreamChoice = entry.Name()
+	defer func() {
+		if value := recover(); value != nil {
+			result = fmt.Errorf("unexpected installer failure: %v", value)
+			log.Printf("PANIC: %v\n%s", value, debugpkg.Stack())
 		}
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), "app-") && exists(filepath.Join(root, entry.Name(), "Discord.exe")) {
-			version := strings.TrimPrefix(entry.Name(), "app-")
-			if newest == "" || newerVersion(version, strings.TrimPrefix(newest, "app-")) {
-				newest = entry.Name()
+		if result != nil {
+			log.Printf("RESULT: failed: %v", result)
+		} else {
+			log.Printf("RESULT: finished")
+		}
+		_ = file.Sync()
+		_ = file.Close()
+	}()
+	args := os.Args[1:]
+	for _, arg := range args {
+		if arg == "--debug" {
+			debugMode = true
+		}
+	}
+	log.Printf("MuteSync setup %s started; GOOS=%s GOARCH=%s debug=%t", version, runtime.GOOS, runtime.GOARCH, debugMode)
+	log.Printf("Temporary directory: %s", os.TempDir())
+	log.Printf("Embedded payload size: %d bytes", len(payload))
+	if debugMode {
+		if err := diagnosePayload(); err != nil {
+			return err
+		}
+		log.Printf("Debug diagnostics: embedded package files verified; no PowerShell, .NET, Go, Node, Python or VC++ runtime is used by this setup UI")
+	}
+	if len(args) > 0 && args[0] == "--version" {
+		showMessage(version, false)
+		return nil
+	}
+	for i, arg := range args {
+		if arg == "--verify-ui" {
+			if i+1 >= len(args) {
+				return errors.New("--verify-ui requires a result file path")
 			}
+			controls, err := verifySetupUI()
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(args[i+1], []byte(controls), 0600)
 		}
 	}
-	if newest == "" {
-		return "", errors.New("Discord Desktop Stable app folder not found")
+	if debugMode {
+		log.Printf("Native Windows GUI startup requested")
 	}
-	if newest != upstreamChoice {
-		return "", errors.New("Discord version directories are ambiguous; complete the Discord update first")
-	}
-	return filepath.Join(root, newest, "Discord.exe"), nil
-}
-
-func detectDiscord(executable, patcher string) error {
-	resources := filepath.Join(filepath.Dir(executable), "resources")
-	shim := filepath.Join(resources, "app.asar")
-	info, err := os.Stat(shim)
-	if err != nil || info.Size() > 32768 || !exists(filepath.Join(resources, "_app.asar")) {
-		return errors.New("standard Vencord loader not found")
-	}
-	data, err := os.ReadFile(shim)
+	action, allowVencord, allowServer, err := showSetup(debugMode)
 	if err != nil {
+		return fmt.Errorf("installer GUI could not start: %w", err)
+	}
+	if action == "" {
+		log.Printf("User closed setup without choosing an action")
+		return nil
+	}
+	log.Printf("User selected action=%s; confirmed bundled Vencord=%t; confirmed server=%t", action, allowVencord, allowServer)
+	if err := apply(action, allowVencord, allowServer); err != nil {
 		return err
 	}
-	match := regexp.MustCompile(`require\(("(?:[^"\\]|\\.)*")\)`).FindSubmatch(data)
-	var configured string
-	if len(match) != 2 || json.Unmarshal(match[1], &configured) != nil ||
-		!strings.EqualFold(filepath.Clean(configured), filepath.Clean(patcher)) {
-		return errors.New("Discord uses a different Vencord build path")
-	}
+	showMessage("Done / Готово\n\nDiscord and the Mute Sync dashboard will open.\nОткроются Discord и панель Mute Sync.", false)
 	return nil
 }
 
-func ensureClosed() error {
-	out, err := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "tasklist.exe"), "/FO", "CSV", "/NH").Output()
+func openInstallerLog() (*os.File, error) {
+	path := installerLogPath()
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
-		return fmt.Errorf("cannot check running Discord processes: %w", err)
+		return nil, err
 	}
-	lower := bytes.ToLower(out)
-	for _, process := range []string{`"discord.exe"`, `"discordptb.exe"`, `"discordcanary.exe"`, `"discorddevelopment.exe"`} {
-		if bytes.Contains(lower, []byte(process)) {
-			return errors.New("a Discord desktop client is still running")
+	if info, statErr := file.Stat(); statErr != nil {
+		_ = file.Close()
+		return nil, statErr
+	} else if info.Size() == 0 {
+		if _, writeErr := file.Write([]byte{0xef, 0xbb, 0xbf}); writeErr != nil {
+			_ = file.Close()
+			return nil, writeErr
 		}
 	}
+	log.SetOutput(file)
+	log.SetFlags(log.Ldate | log.Ltime | log.LUTC | log.Lmicroseconds)
+	log.Printf("--- installer invocation ---")
+	return file, nil
+}
+
+func installerLogPath() string { return filepath.Join(os.TempDir(), "MuteSync-Installer.log") }
+
+func diagnosePayload() error {
+	if len(payload) == 0 {
+		return errors.New("embedded payload is empty; this executable was packaged incorrectly")
+	}
+	if err := verifyPayloadContents(); err != nil {
+		return fmt.Errorf("embedded payload is unreadable: %w", err)
+	}
+	log.Printf("Embedded package, required renderer files, and upstream Vencord CLI SHA256 passed validation")
 	return nil
 }
 
-func unpack(target string) error {
-	z, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
-	if err != nil {
-		return err
+func debugLogf(format string, values ...any) {
+	if debugMode {
+		log.Printf("DEBUG: "+format, values...)
 	}
-	for _, file := range z.File {
-		if file.Name == "VencordInstallerCli.exe" {
-			continue
-		}
-		if file.Name != filepath.Base(file.Name) || !file.Mode().IsRegular() {
-			return fmt.Errorf("invalid build file %q", file.Name)
-		}
-		src, err := file.Open()
-		if err != nil {
-			return err
-		}
-		dst, err := os.OpenFile(filepath.Join(target, file.Name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
-		if err != nil {
-			src.Close()
-			return err
-		}
-		_, err = io.Copy(dst, src)
-		err = errors.Join(err, dst.Close(), src.Close())
-		if err != nil {
-			return err
-		}
-	}
-	return os.WriteFile(filepath.Join(target, "mute-sync-alpha.txt"), []byte(version+"\n"), 0644)
 }

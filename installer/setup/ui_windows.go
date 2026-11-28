@@ -1,76 +1,252 @@
 package main
 
 import (
-	_ "embed"
-	"encoding/base64"
-	"encoding/binary"
+	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
-	"unicode/utf16"
 	"unsafe"
 )
 
-//go:embed setup.ps1
-var dialogScript string
+const (
+	wsOverlapped = 0x00000000
+	wsCaption    = 0x00C00000
+	wsSysMenu    = 0x00080000
+	wsMinimize   = 0x00020000
+	wsChild      = 0x40000000
+	wsVisible    = 0x10000000
+	bsAutoCheck  = 0x00000003
+	bsPushButton = 0x00000000
+	wmDestroy    = 0x0002
+	wmCommand    = 0x0111
+	wmClose      = 0x0010
+	bmGetCheck   = 0x00F0
+	bnClicked    = 0
+	idAllowVC    = 1001
+	idAllowHost  = 1002
+	idInstall    = 1010
+	idUpdate     = 1011
+	idRepair     = 1012
+	idUninstall  = 1013
+	mbIconError  = 0x00000010
+	mbIconInfo   = 0x00000040
+	swShow       = 5
+	wsTab        = 0x00010000
+)
 
-func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--version" {
-		fmt.Println(version)
-		return
-	}
-	test := len(os.Args) == 3 && os.Args[1] == "--verify-ui"
-	words := utf16.Encode([]rune(dialogScript))
-	encoded := make([]byte, 2*len(words))
-	for i, word := range words {
-		binary.LittleEndian.PutUint16(encoded[2*i:], word)
-	}
-	command := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
-		"-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(encoded))
-	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	for _, value := range os.Environ() {
-		if !strings.HasPrefix(strings.ToUpper(value), "MUTESYNC_CHECK_GUI=") {
-			command.Env = append(command.Env, value)
-		}
-	}
-	if test {
-		command.Env = append(command.Env, "MUTESYNC_CHECK_GUI=1")
-	}
-	raw, err := command.Output()
-	if test {
-		if err != nil {
-			os.Exit(1)
-		}
-		if err := os.WriteFile(os.Args[2], raw, 0600); err != nil {
-			os.Exit(1)
-		}
-		return
-	}
-	if err != nil {
-		message(fmt.Sprintf("Could not open setup / Не удалось открыть установщик\n%v", err), true)
-		return
-	}
-	fields := strings.Fields(string(raw))
-	if len(fields) != 3 {
-		return
-	}
-	if err := apply(fields[0], strings.EqualFold(fields[1], "true"), strings.EqualFold(fields[2], "true")); err != nil {
-		message(err.Error(), true)
-		return
-	}
-	message("Done / Готово", false)
+var (
+	user32              = syscall.NewLazyDLL("user32.dll")
+	kernel32            = syscall.NewLazyDLL("kernel32.dll")
+	procRegisterClassW  = user32.NewProc("RegisterClassW")
+	procCreateWindowW   = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW  = user32.NewProc("DefWindowProcW")
+	procShowWindow      = user32.NewProc("ShowWindow")
+	procUpdateWindow    = user32.NewProc("UpdateWindow")
+	procGetMessageW     = user32.NewProc("GetMessageW")
+	procTranslateMsg    = user32.NewProc("TranslateMessage")
+	procDispatchMsgW    = user32.NewProc("DispatchMessageW")
+	procDestroyWindow   = user32.NewProc("DestroyWindow")
+	procPostQuit        = user32.NewProc("PostQuitMessage")
+	procSendMessageW    = user32.NewProc("SendMessageW")
+	procMessageBoxW     = user32.NewProc("MessageBoxW")
+	procIsWindowVisible = user32.NewProc("IsWindowVisible")
+	procGetModule       = kernel32.NewProc("GetModuleHandleW")
+	windowCallback      = syscall.NewCallback(windowProc)
+	windowState         *uiState
+)
+
+type point struct{ X, Y int32 }
+type msg struct {
+	Hwnd    uintptr
+	Message uint32
+	WParam  uintptr
+	LParam  uintptr
+	Time    uint32
+	Pt      point
+}
+type wndClass struct {
+	Style      uint32
+	WndProc    uintptr
+	ClsExtra   int32
+	WndExtra   int32
+	Instance   uintptr
+	Icon       uintptr
+	Cursor     uintptr
+	Background uintptr
+	MenuName   *uint16
+	ClassName  *uint16
+}
+type uiState struct {
+	window      uintptr
+	vencordBox  uintptr
+	serverBox   uintptr
+	action      string
+	debug       bool
+	createClass string
 }
 
-func message(text string, failure bool) {
-	fn := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW")
-	body, _ := syscall.UTF16PtrFromString(text)
-	title, _ := syscall.UTF16PtrFromString("MuteSync " + version)
-	flags := uintptr(0x40)
-	if failure {
-		flags = 0x10
+func showSetup(debug bool) (string, bool, bool, error) {
+	className, err := syscall.UTF16PtrFromString("MuteSyncAlphaSetupWindow")
+	if err != nil {
+		return "", false, false, err
 	}
-	fn.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), flags)
+	instance, _, _ := procGetModule.Call(0)
+	windowState = &uiState{debug: debug, createClass: "MuteSyncAlphaSetupWindow"}
+	class := wndClass{WndProc: windowCallback, Instance: instance, ClassName: className}
+	if r, _, callErr := procRegisterClassW.Call(uintptr(unsafe.Pointer(&class))); r == 0 && callErr != syscall.Errno(1410) {
+		return "", false, false, fmt.Errorf("RegisterClassW failed: %w", callErr)
+	}
+	windowTitle, _ := syscall.UTF16PtrFromString("MuteSync Setup · " + version)
+	windowState.window, _, _ = procCreateWindowW.Call(
+		0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(windowTitle)),
+		wsOverlapped|wsCaption|wsSysMenu|wsMinimize,
+		0x80000000, 0x80000000, 660, 390, 0, 0, instance, 0,
+	)
+	if windowState.window == 0 {
+		return "", false, false, errors.New("CreateWindowExW failed; Windows could not create the installer window")
+	}
+	if createControl(windowState.window, "STATIC", "Discord Mute Sync · v0.1.0-alpha.4", 18, 16, 610, 32, 0, 0, instance) == 0 {
+		procDestroyWindow.Call(windowState.window)
+		return "", false, false, errors.New("could not create the installer title control")
+	}
+	if createControl(windowState.window, "STATIC",
+		"Close Discord completely from the system tray before setup.\r\nПеред установкой полностью закройте Discord через системный трей.\r\n\r\nInstall or update the Mute Sync Vencord plugin. Repair restores its previous backup.\r\nУстановка или обновление плагина Mute Sync. Repair восстанавливает резервную копию.\r\n\r\nAfter setup, Discord and the group dashboard will open for sign-in and invitation.\r\nПосле установки откроются Discord и панель группы для входа и приглашения.",
+		20, 58, 610, 128, 0, 0, instance) == 0 {
+		procDestroyWindow.Call(windowState.window)
+		return "", false, false, errors.New("could not create the installer instructions")
+	}
+	windowState.vencordBox = createControl(windowState.window, "BUTTON",
+		"Allow bundled official Vencord installation / Разрешить установку Vencord", 20, 202, 610, 28, wsTab|bsAutoCheck, idAllowVC, instance)
+	windowState.serverBox = createControl(windowState.window, "BUTTON",
+		"Allow https://az-mutesync.duckdns.org (friends) / Разрешить сервер", 20, 236, 610, 28, wsTab|bsAutoCheck, idAllowHost, instance)
+	if windowState.vencordBox == 0 || windowState.serverBox == 0 {
+		procDestroyWindow.Call(windowState.window)
+		return "", false, false, errors.New("could not create the consent controls")
+	}
+	buttons := []struct {
+		id   int
+		text string
+	}{
+		{idInstall, "Install"}, {idUpdate, "Update"}, {idRepair, "Repair"}, {idUninstall, "Uninstall"},
+	}
+	for i, button := range buttons {
+		if createControl(windowState.window, "BUTTON", button.text, uintptr(20+i*156), 300, 145, 38, wsTab|bsPushButton, button.id, instance) == 0 {
+			procDestroyWindow.Call(windowState.window)
+			return "", false, false, fmt.Errorf("could not create the %s button", button.text)
+		}
+	}
+	procShowWindow.Call(windowState.window, swShow)
+	procUpdateWindow.Call(windowState.window)
+	var message msg
+	for {
+		result, _, callErr := procGetMessageW.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0)
+		if int32(result) == -1 {
+			return "", false, false, fmt.Errorf("GetMessageW failed: %w", callErr)
+		}
+		if result == 0 {
+			break
+		}
+		procTranslateMsg.Call(uintptr(unsafe.Pointer(&message)))
+		procDispatchMsgW.Call(uintptr(unsafe.Pointer(&message)))
+	}
+	return windowState.action, isChecked(windowState.vencordBox), isChecked(windowState.serverBox), nil
+}
+
+func verifySetupUI() (string, error) {
+	className, _ := syscall.UTF16PtrFromString("MuteSyncAlphaSetupVerify")
+	instance, _, _ := procGetModule.Call(0)
+	state := &uiState{}
+	windowState = state
+	class := wndClass{WndProc: windowCallback, Instance: instance, ClassName: className}
+	if r, _, callErr := procRegisterClassW.Call(uintptr(unsafe.Pointer(&class))); r == 0 && callErr != syscall.Errno(1410) {
+		return "", fmt.Errorf("RegisterClassW failed: %w", callErr)
+	}
+	title, _ := syscall.UTF16PtrFromString("MuteSync UI verification")
+	hwnd, _, _ := procCreateWindowW.Call(0, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(title)), wsOverlapped|wsCaption|wsSysMenu, 0, 0, 640, 360, 0, 0, instance, 0)
+	if hwnd == 0 {
+		return "", errors.New("CreateWindowExW failed while verifying native controls")
+	}
+	ids := []string{"Install", "Update", "Repair", "Uninstall"}
+	for i, id := range []int{idInstall, idUpdate, idRepair, idUninstall} {
+		if createControl(hwnd, "BUTTON", ids[i], uintptr(20+i*150), 250, 140, 36, wsTab|bsPushButton, id, instance) == 0 {
+			procDestroyWindow.Call(hwnd)
+			return "", fmt.Errorf("could not create %s button", ids[i])
+		}
+	}
+	state.vencordBox = createControl(hwnd, "BUTTON", "Allow Vencord", 20, 200, 500, 28, wsTab|bsAutoCheck, idAllowVC, instance)
+	state.serverBox = createControl(hwnd, "BUTTON", "Allow server", 20, 230, 500, 28, wsTab|bsAutoCheck, idAllowHost, instance)
+	if state.vencordBox == 0 || state.serverBox == 0 {
+		procDestroyWindow.Call(hwnd)
+		return "", errors.New("could not create confirmation controls")
+	}
+	procShowWindow.Call(hwnd, swShow)
+	procUpdateWindow.Call(hwnd)
+	visible, _, _ := procIsWindowVisible.Call(hwnd)
+	if visible == 0 {
+		procDestroyWindow.Call(hwnd)
+		return "", errors.New("Windows created the controls but did not show the setup window")
+	}
+	procDestroyWindow.Call(hwnd)
+	return strings.Join(ids, ","), nil
+}
+
+func createControl(parent uintptr, kind, text string, x, y, width, height, style uintptr, id int, instance uintptr) uintptr {
+	kindPtr, _ := syscall.UTF16PtrFromString(kind)
+	textPtr, _ := syscall.UTF16PtrFromString(text)
+	hwnd, _, _ := procCreateWindowW.Call(
+		0, uintptr(unsafe.Pointer(kindPtr)), uintptr(unsafe.Pointer(textPtr)),
+		wsChild|wsVisible|style,
+		uintptr(x), uintptr(y), uintptr(width), uintptr(height), parent, uintptr(id), instance, 0,
+	)
+	return hwnd
+}
+
+func isChecked(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	value, _, _ := procSendMessageW.Call(hwnd, bmGetCheck, 0, 0)
+	return value == 1
+}
+
+func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
+	switch uint32(message) {
+	case wmCommand:
+		id := int(wParam & 0xffff)
+		notification := int((wParam >> 16) & 0xffff)
+		if notification == bnClicked {
+			switch id {
+			case idInstall:
+				windowState.action = "install"
+			case idUpdate:
+				windowState.action = "update"
+			case idRepair:
+				windowState.action = "repair"
+			case idUninstall:
+				windowState.action = "uninstall"
+			}
+			if windowState.action != "" {
+				procDestroyWindow.Call(hwnd)
+				return 0
+			}
+		}
+	case wmClose:
+		procDestroyWindow.Call(hwnd)
+		return 0
+	case wmDestroy:
+		procPostQuit.Call(0)
+		return 0
+	}
+	result, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
+	return result
+}
+
+func showMessage(text string, failure bool) {
+	body, _ := syscall.UTF16PtrFromString(text)
+	title, _ := syscall.UTF16PtrFromString("MuteSync · " + version)
+	flags := uintptr(mbIconInfo)
+	if failure {
+		flags = mbIconError
+	}
+	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), flags)
 }

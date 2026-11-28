@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.4 (candidate)
+
+- Replaced the hidden PowerShell/WinForms launcher with a native Win32 setup window. The setup GUI no longer depends on PowerShell, .NET WinForms, WebView2, or a separately installed runtime.
+- Added `%TEMP%\MuteSync-Installer.log`, visible startup/action errors, panic logging, and verbose `--debug` diagnostics.
+- Added embedded payload validation and runtime SHA256 verification for the official Vencord Installer CLI before it is executed.
+- No Go server, database schema, invitation endpoint, or Vencord plugin changes.
+- Real install/update/repair/uninstall on clean Windows 10/11 remain to be verified before a public release.
+
 ## v0.1.0-alpha.3
 
 - Added admin-only dashboard invitation generation for the selected group. Invitations always grant the member role, expire after 24 hours and can be used once.
