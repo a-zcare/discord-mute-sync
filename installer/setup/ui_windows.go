@@ -17,6 +17,7 @@ const (
 	wsVisible    = 0x10000000
 	bsAutoCheck  = 0x00000003
 	bsPushButton = 0x00000000
+	bstChecked   = 1
 	wmDestroy    = 0x0002
 	wmCommand    = 0x0111
 	wmClose      = 0x0010
@@ -50,6 +51,9 @@ var (
 	procSendMessageW    = user32.NewProc("SendMessageW")
 	procMessageBoxW     = user32.NewProc("MessageBoxW")
 	procIsWindowVisible = user32.NewProc("IsWindowVisible")
+	procIsWindowEnabled = user32.NewProc("IsWindowEnabled")
+	procIsWindow        = user32.NewProc("IsWindow")
+	procEnableWindow    = user32.NewProc("EnableWindow")
 	procGetModule       = kernel32.NewProc("GetModuleHandleW")
 	windowCallback      = syscall.NewCallback(windowProc)
 	windowState         *uiState
@@ -77,12 +81,15 @@ type wndClass struct {
 	ClassName  *uint16
 }
 type uiState struct {
-	window      uintptr
-	vencordBox  uintptr
-	serverBox   uintptr
-	action      string
-	debug       bool
-	createClass string
+	window        uintptr
+	vencordBox    uintptr
+	serverBox     uintptr
+	installButton uintptr
+	actionButtons map[int]uintptr
+	action        string
+	allowVencord  bool
+	allowServer   bool
+	debug         bool
 }
 
 func showSetup(debug bool) (string, bool, bool, error) {
@@ -91,7 +98,7 @@ func showSetup(debug bool) (string, bool, bool, error) {
 		return "", false, false, err
 	}
 	instance, _, _ := procGetModule.Call(0)
-	windowState = &uiState{debug: debug, createClass: "MuteSyncAlphaSetupWindow"}
+	windowState = &uiState{debug: debug, actionButtons: make(map[int]uintptr)}
 	class := wndClass{WndProc: windowCallback, Instance: instance, ClassName: className}
 	if r, _, callErr := procRegisterClassW.Call(uintptr(unsafe.Pointer(&class))); r == 0 && callErr != syscall.Errno(1410) {
 		return "", false, false, fmt.Errorf("RegisterClassW failed: %w", callErr)
@@ -105,7 +112,7 @@ func showSetup(debug bool) (string, bool, bool, error) {
 	if windowState.window == 0 {
 		return "", false, false, errors.New("CreateWindowExW failed; Windows could not create the installer window")
 	}
-	if createControl(windowState.window, "STATIC", "Discord Mute Sync · v0.1.0-alpha.4", 18, 16, 610, 32, 0, 0, instance) == 0 {
+	if createControl(windowState.window, "STATIC", "Discord Mute Sync · v0.1.0-alpha.5", 18, 16, 610, 32, 0, 0, instance) == 0 {
 		procDestroyWindow.Call(windowState.window)
 		return "", false, false, errors.New("could not create the installer title control")
 	}
@@ -130,9 +137,17 @@ func showSetup(debug bool) (string, bool, bool, error) {
 		{idInstall, "Install"}, {idUpdate, "Update"}, {idRepair, "Repair"}, {idUninstall, "Uninstall"},
 	}
 	for i, button := range buttons {
-		if createControl(windowState.window, "BUTTON", button.text, uintptr(20+i*156), 300, 145, 38, wsTab|bsPushButton, button.id, instance) == 0 {
+		hwnd := createControl(windowState.window, "BUTTON", button.text, uintptr(20+i*156), 300, 145, 38, wsTab|bsPushButton, button.id, instance)
+		if hwnd == 0 {
 			procDestroyWindow.Call(windowState.window)
 			return "", false, false, fmt.Errorf("could not create the %s button", button.text)
+		}
+		windowState.actionButtons[button.id] = hwnd
+		if button.id == idInstall {
+			windowState.installButton = hwnd
+		}
+		if button.id == idInstall || button.id == idUpdate || button.id == idRepair {
+			procEnableWindow.Call(hwnd, 0)
 		}
 	}
 	procShowWindow.Call(windowState.window, swShow)
@@ -149,7 +164,7 @@ func showSetup(debug bool) (string, bool, bool, error) {
 		procTranslateMsg.Call(uintptr(unsafe.Pointer(&message)))
 		procDispatchMsgW.Call(uintptr(unsafe.Pointer(&message)))
 	}
-	return windowState.action, isChecked(windowState.vencordBox), isChecked(windowState.serverBox), nil
+	return windowState.action, windowState.allowVencord, windowState.allowServer, nil
 }
 
 func verifySetupUI() (string, error) {
@@ -168,9 +183,14 @@ func verifySetupUI() (string, error) {
 	}
 	ids := []string{"Install", "Update", "Repair", "Uninstall"}
 	for i, id := range []int{idInstall, idUpdate, idRepair, idUninstall} {
-		if createControl(hwnd, "BUTTON", ids[i], uintptr(20+i*150), 250, 140, 36, wsTab|bsPushButton, id, instance) == 0 {
+		control := createControl(hwnd, "BUTTON", ids[i], uintptr(20+i*150), 250, 140, 36, wsTab|bsPushButton, id, instance)
+		if control == 0 {
 			procDestroyWindow.Call(hwnd)
 			return "", fmt.Errorf("could not create %s button", ids[i])
+		}
+		if id == idInstall {
+			state.installButton = control
+			procEnableWindow.Call(control, 0)
 		}
 	}
 	state.vencordBox = createControl(hwnd, "BUTTON", "Allow Vencord", 20, 200, 500, 28, wsTab|bsAutoCheck, idAllowVC, instance)
@@ -185,6 +205,10 @@ func verifySetupUI() (string, error) {
 	if visible == 0 {
 		procDestroyWindow.Call(hwnd)
 		return "", errors.New("Windows created the controls but did not show the setup window")
+	}
+	if enabled, _, _ := procIsWindowEnabled.Call(state.installButton); enabled != 0 {
+		procDestroyWindow.Call(hwnd)
+		return "", errors.New("Install must stay disabled before the confirmations are checked")
 	}
 	procDestroyWindow.Call(hwnd)
 	return strings.Join(ids, ","), nil
@@ -202,11 +226,11 @@ func createControl(parent uintptr, kind, text string, x, y, width, height, style
 }
 
 func isChecked(hwnd uintptr) bool {
-	if hwnd == 0 {
+	if hwnd == 0 || !isWindow(hwnd) {
 		return false
 	}
 	value, _, _ := procSendMessageW.Call(hwnd, bmGetCheck, 0, 0)
-	return value == 1
+	return value == bstChecked
 }
 
 func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
@@ -214,18 +238,32 @@ func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	case wmCommand:
 		id := int(wParam & 0xffff)
 		notification := int((wParam >> 16) & 0xffff)
-		if notification == bnClicked {
-			switch id {
-			case idInstall:
-				windowState.action = "install"
-			case idUpdate:
-				windowState.action = "update"
-			case idRepair:
-				windowState.action = "repair"
-			case idUninstall:
-				windowState.action = "uninstall"
+		source := lParam
+		if notification == bnClicked && source != 0 && isWindow(source) {
+			if id == idAllowVC && source == windowState.vencordBox {
+				windowState.allowVencord = isChecked(source)
+				updateInstallButtons()
+				log.Printf("Vencord confirmation changed: checked=%t", windowState.allowVencord)
+				return 0
 			}
-			if windowState.action != "" {
+			if id == idAllowHost && source == windowState.serverBox {
+				windowState.allowServer = isChecked(source)
+				updateInstallButtons()
+				log.Printf("Server confirmation changed: checked=%t", windowState.allowServer)
+				return 0
+			}
+			if action, ok := map[int]string{
+				idInstall: "install", idUpdate: "update", idRepair: "repair", idUninstall: "uninstall",
+			}[id]; ok && source == windowState.actionButtons[id] {
+				windowState.allowVencord = isChecked(windowState.vencordBox)
+				windowState.allowServer = isChecked(windowState.serverBox)
+				if action != "uninstall" && (!windowState.allowVencord || !windowState.allowServer) {
+					log.Printf("Blocked %s: Vencord confirmation=%t, server confirmation=%t", action, windowState.allowVencord, windowState.allowServer)
+					updateInstallButtons()
+					return 0
+				}
+				windowState.action = action
+				log.Printf("Accepted action=%s from HWND=%#x; Vencord confirmation=%t; server confirmation=%t", action, source, windowState.allowVencord, windowState.allowServer)
 				procDestroyWindow.Call(hwnd)
 				return 0
 			}
@@ -239,6 +277,34 @@ func windowProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	}
 	result, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
 	return result
+}
+
+func isWindow(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	value, _, _ := procIsWindow.Call(hwnd)
+	return value != 0
+}
+
+func updateInstallButtons() {
+	if windowState == nil {
+		return
+	}
+	enabled := windowState.allowVencord && windowState.allowServer
+	for _, id := range []int{idInstall, idUpdate, idRepair} {
+		hwnd := windowState.actionButtons[id]
+		if hwnd != 0 && isWindow(hwnd) {
+			procEnableWindow.Call(hwnd, boolParam(enabled))
+		}
+	}
+}
+
+func boolParam(value bool) uintptr {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 func showMessage(text string, failure bool) {

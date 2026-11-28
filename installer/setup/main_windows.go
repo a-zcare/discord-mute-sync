@@ -4,17 +4,19 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 	debugpkg "runtime/debug"
+	"unicode/utf8"
 )
 
 //go:embed payload.zip
 var payload []byte
 
-const version = "v0.1.0-alpha.4"
+const version = "v0.1.0-alpha.5"
 
 var debugMode bool
 
@@ -50,7 +52,7 @@ func run() (result error) {
 			debugMode = true
 		}
 	}
-	log.Printf("MuteSync setup %s started; GOOS=%s GOARCH=%s debug=%t", version, runtime.GOOS, runtime.GOARCH, debugMode)
+	log.Printf("MuteSync setup %s started / запуск установщика; GOOS=%s GOARCH=%s debug=%t", version, runtime.GOOS, runtime.GOARCH, debugMode)
 	log.Printf("Temporary directory: %s", os.TempDir())
 	log.Printf("Embedded payload size: %d bytes", len(payload))
 	if debugMode {
@@ -96,7 +98,7 @@ func run() (result error) {
 
 func openInstallerLog() (*os.File, error) {
 	path := installerLogPath()
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +110,40 @@ func openInstallerLog() (*os.File, error) {
 			_ = file.Close()
 			return nil, writeErr
 		}
+	} else {
+		var prefix [3]byte
+		_, _ = file.ReadAt(prefix[:], 0)
+		if prefix != [3]byte{0xef, 0xbb, 0xbf} {
+			if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
+				_ = file.Close()
+				return nil, seekErr
+			}
+			previous, readErr := io.ReadAll(file)
+			if readErr != nil {
+				_ = file.Close()
+				return nil, readErr
+			}
+			if !utf8.Valid(previous) {
+				_ = file.Close()
+				return nil, errors.New("existing installer log is not valid UTF-8; preserving it unchanged")
+			}
+			if truncateErr := file.Truncate(0); truncateErr != nil {
+				_ = file.Close()
+				return nil, truncateErr
+			}
+			if _, seekErr := file.Seek(0, io.SeekStart); seekErr != nil {
+				_ = file.Close()
+				return nil, seekErr
+			}
+			if _, writeErr := file.Write(append([]byte{0xef, 0xbb, 0xbf}, previous...)); writeErr != nil {
+				_ = file.Close()
+				return nil, writeErr
+			}
+		}
+	}
+	if _, err := file.Seek(0, io.SeekEnd); err != nil {
+		_ = file.Close()
+		return nil, err
 	}
 	log.SetOutput(file)
 	log.SetFlags(log.Ldate | log.Ltime | log.LUTC | log.Lmicroseconds)

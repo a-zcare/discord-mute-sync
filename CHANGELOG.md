@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.0-alpha.5 (candidate)
+
+- Fixed confirmation handling: Alpha.4 read checkbox HWNDs after destroying their parent window, so `BM_GETCHECK` returned the unchecked state.
+- Install, Update and Repair stay disabled until both confirmation checkboxes are checked. `WM_COMMAND` validates the source HWND and control ID, records `BST_CHECKED` states before closing the window, and logs the values passed to installation.
+- Existing installer logs are migrated to UTF-8 with BOM so Russian text displays correctly in Windows PowerShell.
+- A real mouse-driven Install test against an isolated copy of Discord Desktop is required before packaging this candidate.
+
 ## v0.1.0-alpha.4 (candidate)
 
 - Replaced the hidden PowerShell/WinForms launcher with a native Win32 setup window. The setup GUI no longer depends on PowerShell, .NET WinForms, WebView2, or a separately installed runtime.
