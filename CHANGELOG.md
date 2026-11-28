@@ -6,7 +6,7 @@
 - Added `%TEMP%\MuteSync-Installer.log`, visible startup/action errors, panic logging, and verbose `--debug` diagnostics.
 - Added embedded payload validation and runtime SHA256 verification for the official Vencord Installer CLI before it is executed.
 - No Go server, database schema, invitation endpoint, or Vencord plugin changes.
-- Real install/update/repair/uninstall on clean Windows 10/11 remain to be verified before a public release.
+- Install/update/repair/uninstall passed on a disposable copy of genuine Discord Desktop files on Windows 11; clean Windows 10 and separate clean Windows 11 OS testing remain before a public release.
 
 ## v0.1.0-alpha.3
 
