@@ -3,6 +3,7 @@
 test:
 	go test -race ./...
 	node --check web/app.js
+	node --test web/invitation.test.cjs
 
 build:
 	mkdir -p dist

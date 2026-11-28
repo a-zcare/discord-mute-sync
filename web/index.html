@@ -37,6 +37,16 @@ li button {margin-inline-start:.5rem}
 <label>Code / Код <input id="pair-code" type="password" readonly autocomplete="off"></label>
 <button id="copy-code" disabled>Copy / Скопировать</button>
 </details>
+<details id="invite-members" hidden>
+<summary>Invite members</summary>
+<form id="invite-form">
+<label>Group password <input id="invite-password" type="password" required maxlength="256" autocomplete="off"></label>
+<button id="generate-invite" type="submit">Generate invitation</button>
+</form>
+<p>The password is used only to compose the message in this tab. The code expires in 24 hours and can be used once.</p>
+<button id="copy-invitation" type="button" disabled>Copy invitation</button>
+<p id="invite-status" role="status"></p>
+</details>
 <h2>Muted users</h2>
 <p>Use Discord’s own mute control to apply audio changes manually.</p>
 <form id="mute">

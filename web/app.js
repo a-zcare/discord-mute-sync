@@ -123,7 +123,23 @@ function connect() {
     };
 }
 
+let adminGroups = new Set();
+let invitationMessage = "";
+let invitationGeneration = 0;
+
+function clearInvitation() {
+    invitationGeneration++;
+    invitationMessage = "";
+    byId("invite-form").reset();
+    byId("generate-invite").disabled = false;
+    byId("copy-invitation").disabled = true;
+    byId("invite-status").textContent = "";
+}
+
 function selectGroup() {
+    clearInvitation();
+    byId("invite-members").hidden = !adminGroups.has(group.value);
+    byId("invite-members").open = false;
     generation++;
     clearTimeout(retry);
     socket?.close();
@@ -204,6 +220,7 @@ async function load() {
             return;
         }
         user = account.user;
+        adminGroups = new Set(account.admin_groups ?? []);
         target.value = sessionStorage.getItem("mute-target") ?? "";
         byId("private").hidden = false;
         byId("login").hidden = true;
@@ -233,6 +250,7 @@ byId("join").onsubmit = async event => {
     }
 };
 byId("logout").onclick = async () => {
+    clearInvitation();
     try {
         await request("/api/logout", {});
         location.replace("/");
@@ -240,6 +258,48 @@ byId("logout").onclick = async () => {
         status.textContent = error.message;
     }
 };
+byId("invite-form").onsubmit = async event => {
+    event.preventDefault();
+    const groupID = group.value;
+    if (!adminGroups.has(groupID)) return;
+    const password = byId("invite-password").value;
+    clearInvitation();
+    const current = invitationGeneration;
+    byId("generate-invite").disabled = true;
+    try {
+        const { code } = await request(groupPath() + "/invitations", {});
+        if (current !== invitationGeneration) return;
+        invitationMessage = [
+            "Сайт: " + location.origin,
+            "Group ID: " + groupID,
+            "Invitation code: " + code,
+            "Group password: " + password,
+        ].join("\n");
+        byId("copy-invitation").disabled = false;
+        byId("invite-status").textContent = "Invitation ready to copy.";
+    } catch (error) {
+        if (current === invitationGeneration) byId("invite-status").textContent = error.message;
+    } finally {
+        if (current === invitationGeneration) byId("generate-invite").disabled = false;
+    }
+};
+
+byId("copy-invitation").onclick = async () => {
+    const current = invitationGeneration;
+    const message = invitationMessage;
+    if (!message) return;
+    try {
+        await navigator.clipboard.writeText(message);
+        if (current !== invitationGeneration || message !== invitationMessage) return;
+        clearInvitation();
+        byId("invite-status").textContent = "Invitation copied.";
+    } catch {
+        if (current === invitationGeneration) byId("invite-status").textContent = "Could not copy. Check clipboard permissions and retry.";
+    }
+};
+
+window.addEventListener("pagehide", clearInvitation);
+
 load();
 
 byId("pair").onclick = async () => {

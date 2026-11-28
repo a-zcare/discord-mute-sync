@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.0-alpha.3
+
+- Added admin-only dashboard invitation generation for the selected group. Invitations always grant the member role, expire after 24 hours and can be used once.
+- The existing audit log records issuance. The group password is entered separately and used only in the browser to compose the clipboard message.
+- The SQLite schema and Alpha.2 Windows client protocol are unchanged.
+
 ## v0.1.0-alpha.2
 
 - Added an opt-in voice engine adapter for active participants, including deferred application, per-connection mute ownership and preservation of independent personal mutes.

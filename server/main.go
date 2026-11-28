@@ -90,7 +90,7 @@ func admin(db *sql.DB, args []string) error {
 		return err
 	case len(args) == 3 && args[0] == "invite" && (args[2] == "admin" || args[2] == "member"):
 		token := randomToken()
-		_, err := db.Exec("INSERT INTO invitations VALUES (?,?,?,?)", hash(token), args[1], time.Now().Add(24*time.Hour).Unix(), args[2])
+		_, err := db.Exec("INSERT INTO invitations VALUES (?,?,?,?)", hash(token), args[1], time.Now().Add(invitationLifetime).Unix(), args[2])
 		if err == nil {
 			fmt.Println(token)
 		}
@@ -139,6 +139,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /api/group/{group}/stream", a.stream)
 	mux.HandleFunc("GET /api/group/{group}/plugin-stream", a.pluginStream)
 	mux.HandleFunc("POST /api/group/{group}/plugin-code", a.pluginCode)
+	mux.HandleFunc("POST /api/group/{group}/invitations", a.inviteMember)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -266,26 +267,29 @@ func (a *app) me(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign in required", 401)
 		return
 	}
-	rows, err := a.db.QueryContext(r.Context(), "SELECT m.group_id FROM group_members m WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM group_device_denials d WHERE d.group_id=m.group_id AND d.device_id=?) ORDER BY m.group_id", id.user, id.device)
+	rows, err := a.db.QueryContext(r.Context(), "SELECT m.group_id,m.role FROM group_members m WHERE user_id=? AND NOT EXISTS(SELECT 1 FROM group_device_denials d WHERE d.group_id=m.group_id AND d.device_id=?) ORDER BY m.group_id", id.user, id.device)
 	if err != nil {
 		http.Error(w, "storage unavailable", 500)
 		return
 	}
 	defer rows.Close()
-	groups := []string{}
+	groups, adminGroups := []string{}, []string{}
 	for rows.Next() {
-		var group string
-		if rows.Scan(&group) != nil {
+		var group, role string
+		if rows.Scan(&group, &role) != nil {
 			http.Error(w, "storage unavailable", 500)
 			return
 		}
 		groups = append(groups, group)
+		if role == "admin" {
+			adminGroups = append(adminGroups, group)
+		}
 	}
 	if rows.Err() != nil {
 		http.Error(w, "storage unavailable", 500)
 		return
 	}
-	respond(w, map[string]any{"user": id.user, "groups": groups})
+	respond(w, map[string]any{"user": id.user, "groups": groups, "admin_groups": adminGroups})
 }
 
 func (a *app) join(w http.ResponseWriter, r *http.Request) {
