@@ -22,6 +22,7 @@ func main() {
 		fmt.Println(version)
 		return
 	}
+	test := len(os.Args) == 3 && os.Args[1] == "--verify-ui"
 	words := utf16.Encode([]rune(dialogScript))
 	encoded := make([]byte, 2*len(words))
 	for i, word := range words {
@@ -30,7 +31,24 @@ func main() {
 	command := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
 		"-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(encoded))
 	command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	for _, value := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(value), "MUTESYNC_CHECK_GUI=") {
+			command.Env = append(command.Env, value)
+		}
+	}
+	if test {
+		command.Env = append(command.Env, "MUTESYNC_CHECK_GUI=1")
+	}
 	raw, err := command.Output()
+	if test {
+		if err != nil {
+			os.Exit(1)
+		}
+		if err := os.WriteFile(os.Args[2], raw, 0600); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if err != nil {
 		message(fmt.Sprintf("Could not open setup / Не удалось открыть установщик\n%v", err), true)
 		return

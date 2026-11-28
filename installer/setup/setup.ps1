@@ -35,6 +35,11 @@ for ($i = 0; $i -lt $actions.Count; $i++) {
     })
     $form.Controls.Add($button)
 }
+if ($env:MUTESYNC_CHECK_GUI -eq '1') {
+    [Console]::WriteLine(($form.Controls | Where-Object { $_ -is [Windows.Forms.Button] } | ForEach-Object Text) -join ',')
+    $form.Dispose()
+    return
+}
 $script:selection = ''
 [void]$form.ShowDialog()
 if ($script:selection) {

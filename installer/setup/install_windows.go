@@ -216,14 +216,13 @@ func officialInstaller(dir, base, action string) error {
 	defer file.Close()
 	executable := filepath.Join(dir, "VencordInstallerCli.exe")
 	out, err := os.OpenFile(executable, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
-	if err == nil {
-		_, err = io.Copy(out, file)
-		err = errors.Join(err, out.Close())
-		if err != nil {
-			os.Remove(executable)
-			return err
-		}
-	} else if !errors.Is(err, os.ErrExist) {
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, file)
+	err = errors.Join(err, out.Close())
+	if err != nil {
+		os.Remove(executable)
 		return err
 	}
 	defer os.Remove(executable)
