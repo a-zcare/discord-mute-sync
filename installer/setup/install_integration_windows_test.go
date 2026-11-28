@@ -37,6 +37,21 @@ func TestInstallUpdateRepairUninstallOnDiscordFixture(t *testing.T) {
 	t.Cleanup(func() { ensureDiscordClosed, launchInstalledApps = oldCloseCheck, oldLauncher })
 
 	base := filepath.Join(configData, "Vencord")
+	installed := false
+	defer func() {
+		if !installed {
+			return
+		}
+		rollbackDir, err := os.MkdirTemp(filepath.Dir(base), "mutesync-test-rollback-")
+		if err != nil {
+			t.Errorf("could not create rollback workspace: %v", err)
+			return
+		}
+		if err := officialInstaller(rollbackDir, base, "-uninstall"); err != nil {
+			t.Errorf("could not restore disposable Discord fixture after test failure: %v", err)
+		}
+		_ = os.RemoveAll(rollbackDir)
+	}()
 	settingsDir := filepath.Join(base, "settings")
 	if err := os.MkdirAll(settingsDir, 0700); err != nil {
 		t.Fatal(err)
@@ -50,6 +65,7 @@ func TestInstallUpdateRepairUninstallOnDiscordFixture(t *testing.T) {
 		if err := apply(action, true, true); err != nil {
 			t.Fatalf("%s failed: %v", action, err)
 		}
+		installed = true
 		if err := detectDiscord(executable, filepath.Join(base, "dist", "patcher.js")); err != nil {
 			t.Fatalf("Vencord loader verification after %s: %v", action, err)
 		}
@@ -57,7 +73,7 @@ func TestInstallUpdateRepairUninstallOnDiscordFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(renderer), "muteSync.alpha2") {
+		if !strings.Contains(string(renderer), "mute-sync.alpha2") {
 			t.Fatalf("Mute Sync plugin not found after %s", action)
 		}
 		settings, err := os.ReadFile(filepath.Join(settingsDir, "settings.json"))
@@ -79,6 +95,7 @@ func TestInstallUpdateRepairUninstallOnDiscordFixture(t *testing.T) {
 	if err := apply("uninstall", false, false); err != nil {
 		t.Fatalf("uninstall failed: %v", err)
 	}
+	installed = false
 	if err := detectDiscord(executable, filepath.Join(base, "dist", "patcher.js")); err == nil {
 		t.Fatal("Vencord patch remained after uninstall")
 	}
