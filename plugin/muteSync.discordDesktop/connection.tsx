@@ -11,8 +11,8 @@ function status(text: string, error = false) {
     showToast({ text: "Mute Sync: " + text, variant: error ? "critical" : undefined });
 }
 
-export function ConnectionPanel({ url }: { url: () => URL | undefined; }) {
-    const [group, setGroup] = useState("");
+export function ConnectionPanel({ url, defaultGroup }: { url: () => URL | undefined; defaultGroup: string; }) {
+    const [group, setGroup] = useState(defaultGroup);
     const [code, setCode] = useState("");
     const [current, setCurrent] = useState(snapshot);
     useEffect(() => subscribe(() => setCurrent(snapshot())), []);

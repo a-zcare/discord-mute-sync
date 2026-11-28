@@ -7,7 +7,7 @@ if [ -n "$(git status --porcelain)" ]; then
     exit 1
 fi
 revision=ff5810de5ac334c912321d7528d6d923d28c2db5
-out="$root/dist/v0.1.0-alpha.2"
+out="$root/dist/v0.1.0-alpha.3"
 mkdir -p "$out"
 temp=$(mktemp -d)
 payload="$root/installer/setup/payload.zip"
@@ -36,7 +36,14 @@ cp -r plugin/muteSync.discordDesktop "$vencord/src/userplugins/"
     zip -q "$payload" patcher.js* preload.js* renderer.js* renderer.css*
 )
 
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$out/MuteSync-Setup-Windows.exe" ./installer/setup
+installer_revision=1852e8afc1dbfae3eea725581441719c92e3a7ec
+gh release download v1.5.2 --repo Vencord/Installer --pattern VencordInstallerCli.exe --dir "$temp"
+(
+    cd "$temp"
+    printf '%s  %s\n' cec1ec06df7a90604c8d89fc32cdd6b4aa5fc9e81890bfea14fbc2d03e071556 VencordInstallerCli.exe | sha256sum -c -
+    zip -q "$payload" VencordInstallerCli.exe
+)
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H windowsgui" -o "$out/MuteSync-Setup-Windows.exe" ./installer/setup
 mkdir -p "$temp/windows" "$temp/linux" "$temp/docker" "$temp/source"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$temp/windows/mute-sync-server.exe" ./server
 for arch in amd64 arm64; do
@@ -53,6 +60,12 @@ git -C "$vencord" archive HEAD | tar -C "$temp/source" -xf -
 mkdir -p "$temp/source/src/userplugins"
 cp -r plugin/muteSync.discordDesktop "$temp/source/src/userplugins/"
 cp plugin/LICENSE "$temp/source/src/userplugins/muteSync.discordDesktop/LICENSE"
+upstream="$temp/upstream-installer"
+git init -q "$upstream"
+git -C "$upstream" fetch -q --depth=1 https://github.com/Vencord/Installer.git "$installer_revision"
+mkdir "$temp/source/official-installer" "$temp/source/mutesync-setup"
+git -C "$upstream" archive FETCH_HEAD | tar -C "$temp/source/official-installer" -xf -
+git archive HEAD installer/setup deploy/package-alpha.sh LICENSE | tar -C "$temp/source/mutesync-setup" -xf -
 tar -C "$temp/source" -czf "$out/MuteSync-Vencord-Source.tar.gz" .
 cp README-RU.md TEST_RESULTS.md CHANGELOG.md "$out/"
 (

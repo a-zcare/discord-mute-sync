@@ -23,3 +23,9 @@ The direct WSS protocol passed its integration test with two synthetic accounts.
 - Installer swap tests cover initial staging, upgrade over Alpha.1, preservation of the original build and settings, rollback after an invalid replacement, and restore. This is a filesystem fixture.
 - The release packaging command builds and type-checks pinned Vencord and builds Windows AMD64 and Linux AMD64/ARM64 servers.
 - Live Discord, audible mute state, real OAuth2, and Vencord installation over a user's running Discord are not covered by the synthetic tests.
+
+## v0.1.0-alpha.3 All-in-One candidate
+
+The Go suite covers dashboard invitation authorization, origin checks, one-time redemption, immutable member-role issuance and settings merge. The corresponding source archive includes the pinned Vencord source, official Installer source and both GPL notices.
+
+Clean Windows 10 and Windows 11 with an actual Discord installation are the release gate for Install, Update, Repair and Uninstall. Filesystem tests and an executable smoke test on the available Windows 11 host cannot establish those results. Keep the draft unpublished pending that matrix.

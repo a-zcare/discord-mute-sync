@@ -12,7 +12,7 @@ import { muteState, refreshVoice, startSession, stopSession, subscribe, toggleMu
 const settings = definePluginSettings({
     connection: {
         type: OptionType.COMPONENT,
-        component: () => <ConnectionPanel url={dashboardUrl} />,
+        component: () => <ConnectionPanel url={dashboardUrl} defaultGroup={settings.store.defaultGroup} />,
     },
     autoMute: {
         type: OptionType.BOOLEAN,
@@ -30,6 +30,11 @@ const settings = definePluginSettings({
         type: OptionType.BOOLEAN,
         default: false,
         description: "Advanced: When inspecting, test a 5-second local engine mute / При диагностике проверять 5-секундный мут",
+    },
+    defaultGroup: {
+        type: OptionType.STRING,
+        default: "",
+        description: "Default group / Группа по умолчанию",
     },
     dashboard: {
         type: OptionType.STRING,
