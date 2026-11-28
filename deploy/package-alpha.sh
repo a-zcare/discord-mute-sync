@@ -44,6 +44,9 @@ gh release download v1.5.2 --repo Vencord/Installer --pattern VencordInstallerCl
     zip -q "$payload" VencordInstallerCli.exe
 )
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H windowsgui" -o "$out/MuteSync-Setup-Windows.exe" ./installer/setup
+if [ -n "${MUTESYNC_WINDOWS_TEST_OUTPUT:-}" ]; then
+    CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c ./installer/setup -o "$MUTESYNC_WINDOWS_TEST_OUTPUT"
+fi
 mkdir -p "$temp/windows" "$temp/linux" "$temp/docker" "$temp/source"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$temp/windows/mute-sync-server.exe" ./server
 for arch in amd64 arm64; do
