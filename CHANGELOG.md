@@ -5,7 +5,7 @@
 - Fixed confirmation handling: Alpha.4 read checkbox HWNDs after destroying their parent window, so `BM_GETCHECK` returned the unchecked state.
 - Install, Update and Repair stay disabled until both confirmation checkboxes are checked. `WM_COMMAND` validates the source HWND and control ID, records `BST_CHECKED` states before closing the window, and logs the values passed to installation.
 - Existing installer logs are migrated to UTF-8 with BOM so Russian text displays correctly in Windows PowerShell.
-- A real mouse-driven Install test against an isolated copy of Discord Desktop is required before packaging this candidate.
+- A real mouse-driven Install test against an isolated copy of genuine Discord Desktop resources passed: both consent checkboxes were clicked, Install was accepted, the official Vencord CLI completed, and MuteSync was enabled while unrelated settings were retained. The client executable was stubbed, so this does not validate client launch or a real Discord account.
 
 ## v0.1.0-alpha.4 (candidate)
 
