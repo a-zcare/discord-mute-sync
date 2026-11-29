@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mute Sync</title>
+<style>
+:root {color-scheme:light dark;font:16px system-ui;--border:GrayText}
+* {box-sizing:border-box}
+body {max-width:56rem;margin:auto;padding:1.5rem}
+h1 {margin-top:0}
+section, details {border:1px solid var(--border);border-radius:.6rem;padding:1rem;margin:1rem 0}
+form, label {display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.5rem 0}
+button,input,select {font:inherit;padding:.45rem;max-width:100%}
+button {cursor:pointer}
+li {margin:.65rem 0;overflow-wrap:anywhere}
+li button {margin-inline-start:.5rem}
+</style>
+<main>
+<h1>Mute Sync</h1>
+<p id="status" role="status">Connecting…</p>
+<a id="login" href="/oauth/start" hidden>Sign in with Discord</a>
+<div id="private" hidden>
+<button id="logout">Sign out</button>
+<details>
+<summary>Join a private group</summary>
+<form id="join">
+<label>Group ID <input name="Group" required maxlength="64"></label>
+<label>Invitation code <input name="Invitation" required autocomplete="off"></label>
+<label>Group password <input name="Password" type="password" required autocomplete="off"></label>
+<button>Join</button>
+</form>
+</details>
+<label>Group <select id="group"></select></label>
+<section id="mutes" hidden>
+<details><summary>Pair Discord Desktop / Подключить Discord Desktop</summary>
+<button id="pair">Generate pairing code / Получить код</button>
+<label>Code / Код <input id="pair-code" type="password" readonly autocomplete="off"></label>
+<button id="copy-code" disabled>Copy / Скопировать</button>
+</details>
+<details id="invite-members" hidden>
+<summary>Invite members</summary>
+<form id="invite-form">
+<label>Group password <input id="invite-password" type="password" required maxlength="256" autocomplete="off"></label>
+<button id="generate-invite" type="submit">Generate invitation</button>
+</form>
+<p>The password is used only to compose the message in this tab. The code expires in 24 hours and can be used once.</p>
+<button id="copy-invitation" type="button" disabled>Copy invitation</button>
+<p id="invite-status" role="status"></p>
+</details>
+<h2>Muted users</h2>
+<p>Use Discord’s own mute control to apply audio changes manually.</p>
+<form id="mute">
+<label>User ID <input id="target" required pattern="[1-9][0-9]{16,19}" inputmode="numeric"></label>
+<button>Add my mute</button>
+</form>
+<label>Search by user ID <input id="search" type="search"></label>
+<p id="count"></p>
+<ul id="active"></ul>
+<details id="members-panel"><summary>Members and devices</summary><ul id="members"></ul></details>
+<details><summary>Recent events</summary><ul id="history"></ul></details>
+</section>
+</div>
+</main>
+<script src="/app.js" defer></script>
+</html>

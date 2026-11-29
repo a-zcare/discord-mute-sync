@@ -18,15 +18,15 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Report pending application checks
-        if: ${{ hashFiles('Makefile') == '' }}
-        run: echo '::notice::Application tests and build skipped because the root Makefile is absent.'
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c # v6.1.0
+        with:
+          go-version-file: go.mod
       - name: Test
-        if: ${{ hashFiles('Makefile') != '' }}
         run: make test
       - name: Build
-        if: ${{ hashFiles('Makefile') != '' }}
         run: make build
+      - name: Check reachable Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
   secret-scan:
     runs-on: ubuntu-latest

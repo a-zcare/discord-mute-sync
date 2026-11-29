@@ -1,0 +1,32 @@
+services:
+  server:
+    build: .
+    environment:
+      MUTE_ORIGIN: ${MUTE_ORIGIN:?Set HTTPS origin}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?Set OAuth client ID}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?Set OAuth client secret}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      MUTE_ORIGIN: ${MUTE_ORIGIN:?Set HTTPS origin}
+    ports:
+      - "${MUTE_BIND_IP:-0.0.0.0}:80:80"
+      - "${MUTE_BIND_IP:-0.0.0.0}:443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+volumes:
+  data:
+  caddy-data:
