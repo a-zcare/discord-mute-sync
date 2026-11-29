@@ -28,11 +28,13 @@ cp -r plugin/muteSync.discordDesktop "$vencord/src/userplugins/"
 (
     cd "$vencord"
     corepack pnpm install --frozen-lockfile
-    corepack pnpm build --dev --disable-updater
+    # Keep runtime platform checks intact when cross-building Windows Setup.
+    corepack pnpm build --dev --standalone --disable-updater
     corepack pnpm test:ts
     cd dist
     grep -q 'mute-sync.alpha2' renderer.js
     grep -q 'sealPairing' patcher.js
+    grep -q 'secure-storage-backend-unprotected' patcher.js
     zip -q "$payload" patcher.js* preload.js* renderer.js* renderer.css*
 )
 
@@ -52,8 +54,10 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$temp/windows/mut
 for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$temp/linux/mute-sync-server-linux-$arch" ./server
 done
-cp README-RU.md .env.example LICENSE deploy/windows/* "$temp/windows/"
-cp README-RU.md .env.example LICENSE "$temp/linux/"
+cp README-RU.md .env.example deploy/windows/* "$temp/windows/"
+cp README-RU.md .env.example "$temp/linux/"
+cp server/LICENSE "$temp/windows/LICENSE"
+cp server/LICENSE "$temp/linux/LICENSE"
 cp -r deploy "$temp/linux/"
 (cd "$temp/windows" && zip -q "$out/MuteSync-Server-Windows.zip" .env.example LICENSE README-RU.md Start-Local.ps1 Caddyfile.local mute-sync-server.exe)
 tar -C "$temp/linux" -czf "$out/MuteSync-Server-Linux.tar.gz" .
