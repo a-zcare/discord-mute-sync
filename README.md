@@ -7,7 +7,7 @@ A private group mute list for Discord Desktop. The Go server manages groups, inv
 ## Components and licenses
 
 - [`server/`](server/) is the standalone Go server under [MIT](server/LICENSE). It embeds the browser dashboard in `web/` and runs independently of Vencord. The [root MIT license](LICENSE) covers the project's own code outside `plugin/`, including the dashboard and custom installer source.
-- [`plugin/`](plugin/) is an optional Vencord user plugin under [GPL-3.0-or-later](plugin/LICENSE). Vencord and the upstream Vencord Installer bundled with Windows Setup retain their own licenses and notices. The corresponding source archive is described in the [installer documentation](installer/README.md).
+- [`plugin/`](plugin/) is an optional Vencord user plugin under [GPL-3.0-or-later](plugin/LICENSE). Vencord and the upstream Vencord Installer bundled with Windows Setup retain their own licenses and notices. Corresponding source is linked by pinned commit in the [installer documentation](installer/README.md).
 
 Run `make test` and `make build` to verify the server locally. See [Installation](INSTALLATION.md) for independent server setup, backups and Windows installer rollback.
 

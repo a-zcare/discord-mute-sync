@@ -36,7 +36,7 @@ Download `MuteSync-Setup-Windows.exe` and `SHA256SUMS` from the draft/release as
 
 Close Discord from the system tray, launch the installer, review the Vencord and server consent checkboxes, and select Install, Update, Repair, or Uninstall. It preserves settings and refuses to replace a Vencord build containing unrelated custom user plugins. It backs up supported builds before replacement. After installation it starts Discord and opens the configured dashboard. The server invitation/password and Discord OAuth consent remain user actions.
 
-For support diagnostics, run `MuteSync-Setup-Windows.exe --debug`. The installer always writes `%TEMP%\MuteSync-Installer.log`; inspect it before sharing. For source reproduction and upstream licenses, use `MuteSync-Vencord-Source.tar.gz`. See [Vencord Docs](https://docs.vencord.dev/) for the risks of using an unofficial client modification.
+For support diagnostics, run `MuteSync-Setup-Windows.exe --debug`. The installer always writes `%TEMP%\MuteSync-Installer.log`; inspect it before sharing. For source reproduction and upstream licenses, see `SOURCE.md` in the release and the pinned [Vencord commit `ff5810de5ac3`](https://github.com/Vendicated/Vencord/tree/ff5810de5ac334c912321d7528d6d923d28c2db5). See [Vencord Docs](https://docs.vencord.dev/) for the risks of using an unofficial client modification.
 
 ## Connect a friend
 

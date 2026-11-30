@@ -49,7 +49,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-H windowsg
 if [ -n "${MUTESYNC_WINDOWS_TEST_OUTPUT:-}" ]; then
     CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go test -c ./installer/setup -o "$MUTESYNC_WINDOWS_TEST_OUTPUT"
 fi
-mkdir -p "$temp/windows" "$temp/linux" "$temp/docker" "$temp/source"
+mkdir -p "$temp/windows" "$temp/linux" "$temp/docker"
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$temp/windows/mute-sync-server.exe" ./server
 for arch in amd64 arm64; do
     CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$temp/linux/mute-sync-server-linux-$arch" ./server
@@ -63,22 +63,23 @@ cp -r deploy "$temp/linux/"
 tar -C "$temp/linux" -czf "$out/MuteSync-Server-Linux.tar.gz" .
 git archive HEAD Dockerfile .dockerignore compose.yaml Caddyfile .env.example LICENSE README-RU.md go.mod go.sum server web | tar -C "$temp/docker" -xf -
 tar -C "$temp/docker" -czf "$out/MuteSync-Docker-Deployment.tar.gz" .
-git -C "$vencord" archive HEAD | tar -C "$temp/source" -xf -
-mkdir -p "$temp/source/src/userplugins"
-cp -r plugin/muteSync.discordDesktop "$temp/source/src/userplugins/"
-cp plugin/LICENSE "$temp/source/src/userplugins/muteSync.discordDesktop/LICENSE"
-upstream="$temp/upstream-installer"
-git init -q "$upstream"
-git -C "$upstream" fetch -q --depth=1 https://github.com/Vencord/Installer.git "$installer_revision"
-mkdir "$temp/source/official-installer" "$temp/source/mutesync-setup"
-git -C "$upstream" archive FETCH_HEAD | tar -C "$temp/source/official-installer" -xf -
-git archive HEAD installer/setup deploy/package-alpha.sh LICENSE | tar -C "$temp/source/mutesync-setup" -xf -
-tar -C "$temp/source" -czf "$out/MuteSync-Vencord-Source.tar.gz" .
+# Corresponding source is published upstream at pinned commits; ship a pointer instead of a source archive.
+commit=$(git rev-parse HEAD)
+cat > "$out/SOURCE.md" <<SRC
+# Corresponding source
+
+- Vencord: https://github.com/Vendicated/Vencord/tree/$revision (GPL-3.0-or-later)
+- Vencord Installer v1.5.2: https://github.com/Vencord/Installer/tree/$installer_revision (license in that repository)
+- Mute Sync plugin, setup and packaging script: https://github.com/a-zcare/discord-mute-sync/tree/$commit
+  (\`plugin/\` GPL-3.0-or-later, everything else MIT)
+
+The Windows payload is built by \`deploy/package-alpha.sh\` from exactly these revisions.
+SRC
 cp "$temp/linux/mute-sync-server-linux-amd64" "$out/"
 cp README-RU.md TEST_RESULTS.md CHANGELOG.md docs/UPDATE-ALPHA3-RU.md "$out/"
 (
     cd "$out"
     sha256sum MuteSync-Setup-Windows.exe MuteSync-Server-Windows.zip MuteSync-Server-Linux.tar.gz \
-        MuteSync-Docker-Deployment.tar.gz MuteSync-Vencord-Source.tar.gz mute-sync-server-linux-amd64 README-RU.md TEST_RESULTS.md CHANGELOG.md UPDATE-ALPHA3-RU.md > SHA256SUMS
+        MuteSync-Docker-Deployment.tar.gz SOURCE.md mute-sync-server-linux-amd64 README-RU.md TEST_RESULTS.md CHANGELOG.md UPDATE-ALPHA3-RU.md > SHA256SUMS
     sha256sum -c SHA256SUMS
 )
