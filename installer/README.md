@@ -12,6 +12,6 @@ The installer always appends diagnostics to `%TEMP%\MuteSync-Installer.log`. To 
 
 The log contains installer phases and errors. Do not send it publicly without reviewing it first. The installer does not record Discord credentials, tokens, passwords, invitation codes, or account identifiers.
 
-For reproducible upstream source and licenses, see `MuteSync-Vencord-Source.tar.gz` in the release. It includes the pinned Vencord source, official Installer source, Mute Sync plugin source, and their license notices.
+Corresponding source is linked from `SOURCE.md` in the release: [Vencord `ff5810de5ac3`](https://github.com/Vendicated/Vencord/tree/ff5810de5ac334c912321d7528d6d923d28c2db5), [Vencord Installer `1852e8afc1db`](https://github.com/Vencord/Installer/tree/1852e8afc1dbfae3eea725581441719c92e3a7ec) and the Mute Sync plugin and setup source in this repository at the release tag. Their license notices stay with each project.
 
 Vencord is an unofficial Discord modification. Discord can change its client and break compatibility. No clean Windows 10/11 install/update/repair/uninstall matrix or real-account Discord test is claimed until documented in `TEST_RESULTS.md`.
